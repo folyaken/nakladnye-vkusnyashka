@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Накладная № 1 от 27.11.2026</title>
+<style>
+  @page { size: A4; margin: 14mm 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Times New Roman", Times, serif;
+    font-size: 13pt;
+    color: #000;
+    background: #e9e9e9;
+    margin: 0;
+    padding: 18px;
+  }
+  .sheet {
+    background: #fff;
+    max-width: 190mm;
+    margin: 0 auto;
+    padding: 14mm 12mm;
+    box-shadow: 0 2px 14px rgba(0,0,0,.25);
+  }
+  .toolbar {
+    max-width: 190mm;
+    margin: 0 auto 14px auto;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  .toolbar button {
+    font-size: 17px;
+    padding: 12px 26px;
+    border: 0;
+    border-radius: 8px;
+    background: #1e8e3e;
+    color: #fff;
+    cursor: pointer;
+  }
+  .toolbar button:hover { background: #156b2e; }
+  .toolbar .hint { font-size: 14px; color: #444; margin-left: 12px; }
+  h1 {
+    font-size: 19pt;
+    text-align: center;
+    margin: 0 0 4px 0;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+  .subtitle { text-align: center; font-size: 12pt; margin-bottom: 16px; }
+  .parties { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+  .parties td { padding: 3px 0; vertical-align: top; font-size: 13pt; }
+  .parties .key { width: 115px; white-space: nowrap; }
+  .parties .value { border-bottom: 1px solid #000; font-weight: bold; padding-left: 6px; }
+  table.goods { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  table.goods th, table.goods td { border: 1px solid #000; padding: 6px 8px; font-size: 12.5pt; }
+  table.goods th { background: #ececec; text-align: center; font-weight: bold; }
+  table.goods td.num { text-align: center; width: 36px; }
+  table.goods td.qty { text-align: center; width: 90px; white-space: nowrap; }
+  table.goods td.price, table.goods td.sum { text-align: right; width: 110px; white-space: nowrap; }
+  table.goods tr.total td { border: none; padding-top: 10px; font-size: 14pt; }
+  table.goods tr.total td.label { text-align: right; font-weight: bold; }
+  table.goods tr.total td.value { text-align: right; font-weight: bold; white-space: nowrap; }
+  .summary { margin-top: 14px; font-size: 13pt; line-height: 1.5; }
+  .signatures { width: 100%; margin-top: 34px; border-collapse: collapse; }
+  .signatures td { font-size: 12.5pt; padding-top: 18px; width: 50%; }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .sheet { box-shadow: none; max-width: none; margin: 0; padding: 0; }
+    .no-print { display: none !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <button onclick="window.print()">Распечатать накладную</button>
+    <span class="hint">Проверьте накладную и нажмите кнопку (или Ctrl+P).</span>
+  </div>
+
+  <div class="sheet">
+    <h1>Накладная № 1</h1>
+    <div class="subtitle">от «27» ноября 2026 г.</div>
+
+    <table class="parties">
+      <tr>
+        <td class="key">Поставщик:</td>
+        <td class="value">ИП Калоян Лена Вараздатовна Ватцап &quot;Вкусняшка&quot;</td>
+      </tr>
+      <tr>
+        <td class="key">Покупатель:</td>
+        <td class="value">Магазин «Ромашка», ул. Ленина, 14</td>
+      </tr>
+      <tr>
+        <td class="key">Дата:</td>
+        <td class="value">27.11.2026</td>
+      </tr>
+    </table>
+
+    <table class="goods">
+      <thead>
+        <tr>
+          <th>№</th>
+          <th>Товар</th>
+          <th>Кол-во</th>
+          <th>Цена, руб.</th>
+          <th>Сумма, руб.</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="num">1</td><td class="name">Хлеб белый формовой, 600 г</td><td class="qty">20</td><td class="price">45,00</td><td class="sum">900,00</td></tr>
+        <tr><td class="num">2</td><td class="name">Батон нарезной, 400 г</td><td class="qty">15</td><td class="price">38,00</td><td class="sum">570,00</td></tr>
+        <tr><td class="num">3</td><td class="name">Булочка с маком, 80 г</td><td class="qty">30</td><td class="price">22,00</td><td class="sum">660,00</td></tr>
+        <tr><td class="num">4</td><td class="name">Торт «Медовик», 1 кг</td><td class="qty">1,5</td><td class="price">850,00</td><td class="sum">1 275,00</td></tr>
+        <tr><td class="num">5</td><td class="name">Сочник с творогом, 110 г</td><td class="qty">12</td><td class="price">42,00</td><td class="sum">504,00</td></tr>
+      </tbody>
+      <tfoot>
+        <tr class="total">
+          <td colspan="4" class="label">ИТОГО:</td>
+          <td class="value">3 909,00</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="summary">
+      Всего наименований 5, на сумму 3 909,00 руб.<br>
+      <b>Три тысячи девятьсот девять рублей 00 копеек</b>
+    </div>
+
+    <table class="signatures">
+      <tr>
+        <td>Отпустил ______________________ /______________/</td>
+        <td>Получил ______________________ /______________/</td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>

@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# сборка PyInstaller
+build/
+dist/
+*.spec
+
+# файлы, которые создаёт сама программа
+settings.json
+Накладные/
+~$*.xlsx

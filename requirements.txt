@@ -1,0 +1,5 @@
+customtkinter>=5.2.0
+openpyxl>=3.1.0
+
+# только для сборки .exe (на компьютере разработчика)
+# pyinstaller>=6.0
