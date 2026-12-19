@@ -293,6 +293,14 @@ opened.clear()
 history_win._open(app.load_history()[1], auto_print=False)
 check("обычный HTML открыт", len(opened) == 1 and opened[0].endswith(".html"), True)
 
+# смена темы сохраняет введённый заказ
+window.toggle_theme()
+check("заказ пережил смену темы",
+      (len(window.rows), window.rows[0].product_var.get()), (2, "Фантазия груша"))
+check("итого сохранилось", window.total_label.kwargs["text"], "3 646,00 руб.")
+check("вторая строка сохранилась", window.rows[1].qty_var.get(), "1,5")
+window.toggle_theme()
+
 # удаление строки и очистка
 window.remove_row(window.rows[0])
 check("осталась одна строка", (len(window.rows), window.rows[0].number_label.kwargs["text"]),

@@ -944,7 +944,7 @@ class MessageDialog(ctk.CTkToplevel):
             self.grab_release()
         except Exception:
             pass
-        self.destroy()
+        fade_out(self, done=self.destroy)
 
 
 def show_message(master, title: str, message: str, kind: str = "info") -> None:
@@ -1029,7 +1029,7 @@ class InputDialog(ctk.CTkToplevel):
             self.grab_release()
         except Exception:
             pass
-        self.destroy()
+        fade_out(self, done=self.destroy)
 
 
 def ask_text(master, title: str, message: str, placeholder: str = "") -> Optional[str]:
@@ -1073,6 +1073,77 @@ def fade_in(window, steps: int = 7, delay: int = 18) -> None:
             pass
 
 
+def fade_out(window, done=None, steps: int = 4, delay: int = 14) -> None:
+    """Мягкое исчезновение окна, затем колбэк (обычно destroy)."""
+    def finish():
+        if done is not None:
+            try:
+                done()
+            except Exception:
+                pass
+
+    try:
+        for step in range(1, steps + 1):
+            window.after(step * delay,
+                         lambda a=1 - step / steps: window.attributes("-alpha", a))
+        window.after(steps * delay + 10, finish)
+    except Exception:
+        finish()
+
+
+def mix(color_a, color_b, t: float):
+    """Смешать два цвета (или пары «светлый/тёмный») в пропорции t (0..1)."""
+    if isinstance(color_a, (tuple, list)) or isinstance(color_b, (tuple, list)):
+        pair_a = color_a if isinstance(color_a, (tuple, list)) else (color_a, color_a)
+        pair_b = color_b if isinstance(color_b, (tuple, list)) else (color_b, color_b)
+        return tuple(mix(x, y, t) for x, y in zip(pair_a, pair_b))
+
+    def one(a: str, b: str) -> str:
+        try:
+            raw_a = a.lstrip("#")
+            raw_b = b.lstrip("#")
+            channels = []
+            for i in (0, 2, 4):
+                ca = int(raw_a[i:i + 2], 16)
+                cb = int(raw_b[i:i + 2], 16)
+                channels.append(round(ca + (cb - ca) * t))
+            return "#%02x%02x%02x" % tuple(channels)
+        except Exception:
+            return b
+
+    return one(color_a, color_b) if isinstance(color_a, str) else color_b
+
+
+def animate_color(widget, attr: str, target, steps: int = 4, delay: int = 12) -> None:
+    """Плавно меняет цвет виджета (fg_color / border_color / text_color)."""
+    try:
+        current = widget.cget(attr)
+    except Exception:
+        current = target
+    if current == target:
+        return
+
+    gen = getattr(widget, "_anim_gen", 0) + 1
+    try:
+        widget._anim_gen = gen
+    except Exception:
+        return
+
+    def step(t: float, wanted: int) -> None:
+        if getattr(widget, "_anim_gen", 0) != wanted:
+            return
+        try:
+            widget.configure(**{attr: mix(current, target, t)})
+        except Exception:
+            pass
+
+    for i in range(1, steps + 1):
+        try:
+            widget.after(delay * i, lambda t=i / steps: step(t, gen))
+        except Exception:
+            step(i / steps, gen)
+
+
 class NeuCard(ctk.CTkFrame):
     """
     Карточка с мягкой тенью — неоморфный «приподнятый» блок.
@@ -1112,37 +1183,40 @@ class NeuCard(ctk.CTkFrame):
 
 class NeuButton(ctk.CTkButton):
     """
-    Кнопка с «продавливанием»: при нажатии слегка темнеет,
-    после отпускания мягко возвращается обратно.
+    Кнопка с живой анимацией: плавно подсвечивается при наведении,
+    «продавливается» при нажатии и мягко возвращается обратно.
     """
 
     def __init__(self, master, **kwargs):
+        kwargs.setdefault("hover", False)   # подсветку делаем сами — плавно
         super().__init__(master, **kwargs)
         self._base_fg = kwargs.get("fg_color")
+        self._hover_fg = kwargs.get("hover_color") or shade(self._base_fg, 1.05)
         self._pressed = False
         self.bind("<ButtonPress-1>", self._on_press, add=True)
         self.bind("<ButtonRelease-1>", self._on_release, add=True)
+        self.bind("<Enter>", self._on_enter, add=True)
+        self.bind("<Leave>", self._on_leave, add=True)
+
+    def _on_enter(self, _event=None):
+        if not self._pressed:
+            animate_color(self, "fg_color", self._hover_fg)
+
+    def _on_leave(self, _event=None):
+        self._pressed = False
+        animate_color(self, "fg_color", self._base_fg)
 
     def _on_press(self, _event=None):
         self._pressed = True
         try:
-            self.configure(fg_color=shade(self._base_fg, 0.82))
+            self._anim_gen = getattr(self, "_anim_gen", 0) + 1   # гасим плавность
+            self.configure(fg_color=shade(self._base_fg, 0.80))
         except Exception:
             pass
 
     def _on_release(self, _event=None):
-        try:
-            self.after(90, self._restore)
-        except Exception:
-            self._restore()
-
-    def _restore(self):
-        if self._pressed:
-            self._pressed = False
-            try:
-                self.configure(fg_color=self._base_fg)
-            except Exception:
-                pass
+        self._pressed = False
+        animate_color(self, "fg_color", self._base_fg)
 
 
 class SuggestBox:
@@ -1221,6 +1295,7 @@ class SuggestBox:
         self.top.geometry(f"{width}x{self.top.winfo_reqheight()}+{x}+{y}")
         self.top.deiconify()
         self.top.lift()
+        fade_in(self.top, steps=4, delay=12)   # мягкое появление списка
 
     def _pick(self, value: str) -> None:
         self.var.set(value)
@@ -1310,11 +1385,31 @@ class OrderRow:
         self.qty_entry.bind("<Return>", self._on_enter)
         self.product_box.bind("<Return>", self._on_enter)
 
+        # анимации: строка мягко подсвечивается при наведении,
+        # поле «загорается» рамкой, когда в него пишут
+        self._base_bg = COLOR_CARD
+        self.frame.bind("<Enter>", self._on_row_enter, add=True)
+        self.frame.bind("<Leave>", self._on_row_leave, add=True)
+        for entry in (self.product_box, self.qty_entry):
+            entry.bind("<FocusIn>",
+                       lambda _e, w=entry: animate_color(w, "border_color", COLOR_BLUE),
+                       add=True)
+            entry.bind("<FocusOut>",
+                       lambda _e, w=entry: animate_color(w, "border_color", COLOR_BORDER),
+                       add=True)
+
+    def _on_row_enter(self, _event=None):
+        animate_color(self.frame, "fg_color", mix(self._base_bg, COLOR_HIGHLIGHT, 0.5))
+
+    def _on_row_leave(self, _event=None):
+        animate_color(self.frame, "fg_color", self._base_bg)
+
     # --- размещение -------------------------------------------------------
 
     def place_at(self, index: int) -> None:
         """Ставит строку в таблицу (строка 0 занята шапкой)."""
-        self.frame.configure(fg_color=COLOR_ROW_ALT if index % 2 else COLOR_CARD)
+        self._base_bg = COLOR_ROW_ALT if index % 2 else COLOR_CARD
+        self.frame.configure(fg_color=self._base_bg)
         self.frame.grid(row=index + 1, column=0, sticky="ew", padx=6, pady=3)
         self.number_label.grid(row=0, column=0, padx=(12, 4), pady=8)
         self.product_box.grid(row=0, column=1, padx=4, pady=8, sticky="ew")
@@ -1511,6 +1606,10 @@ class HistoryWindow(ctk.CTkToplevel):
         frame = NeuCard(self.list_frame, corner_radius=16, shadow=2)
         self._add(frame).grid(row=row, column=0, sticky="ew", padx=6, pady=4)
         frame.grid_columnconfigure(1, weight=1)
+        frame.bind("<Enter>",
+                   lambda _e, f=frame: animate_color(f, "fg_color", COLOR_ROW_ALT), add=True)
+        frame.bind("<Leave>",
+                   lambda _e, f=frame: animate_color(f, "fg_color", COLOR_CARD), add=True)
 
         self._add(ctk.CTkLabel(frame, text=f"№{number}", width=44, height=30,
                                corner_radius=15, fg_color=COLOR_ACCENT_BG,
@@ -1576,8 +1675,8 @@ class App(ctk.CTk):
         self._load_buyers(initial=True)
 
         self.title(APP_TITLE)
-        self.geometry(self._centered_geometry(1180, 780))
-        self.minsize(980, 640)
+        self.geometry(self._centered_geometry(1340, 860))
+        self.minsize(1180, 780)   # меньше — и вёрстка начнёт сжиматься
         self.report_callback_exception = self._on_unhandled_error
         self._set_window_icon()
 
@@ -1779,11 +1878,62 @@ class App(ctk.CTk):
     def toggle_theme(self) -> None:
         """Светлая ⇄ тёмная тема. Выбор запоминается."""
         dark = str(self.settings.get("theme", "light")).lower() == "dark"
-        mode = "light" if dark else "dark"
+        mode = "dark" if not dark else "light"
         self.settings["theme"] = mode
         save_settings(self.settings)
-        ctk.set_appearance_mode(mode)
+        try:
+            ctk.set_appearance_mode("Dark" if mode == "dark" else "Light")
+        except Exception:
+            pass
+        self._rebuild_ui()
+        try:
+            self.update_idletasks()
+        except Exception:
+            pass
+
+    def _rebuild_ui(self) -> None:
+        """
+        Полностью пересобирает окно под текущую тему.
+        Надёжнее, чем полагаться на перекраску библиотеки: все виджеты
+        создаются заново — цвета гарантированно свежие.
+        """
+        rows_data: List[tuple] = []
+        buyer = ""
+        try:
+            buyer = self.buyer_var.get()
+            rows_data = [(row.product_var.get(), row.qty_var.get()) for row in self.rows]
+        except Exception:
+            pass
+
+        try:
+            for child in self.winfo_children():
+                child.destroy()
+        except Exception:
+            pass
+        self.rows.clear()
+
+        self._build_header()
+        self._build_buyer_card()
+        self._build_table_card()
+        self._build_footer()
+
+        try:
+            self.buyer_var.set(buyer)
+        except Exception:
+            pass
+        for product, qty in (rows_data or [("", "1")]):
+            self.add_row()
+            row = self.rows[-1]
+            row.product_var.set(product)
+            row.qty_var.set(qty)
+        if not self.rows:
+            self.add_row()
+        self.update_total()
         self._sync_theme_button()
+        try:
+            self.status_label.configure(text=self._status_text())
+        except Exception:
+            pass
 
     def _sync_theme_button(self) -> None:
         dark = str(self.settings.get("theme", "light")).lower() == "dark"
@@ -1864,6 +2014,12 @@ class App(ctk.CTk):
         # живые подсказки и по магазинам — пишем «ром» и видим «Магазин «Ромашка»»
         self.buyer_suggest = SuggestBox(self.buyer_box, self.buyer_var,
                                         self._buyer_values)
+        self.buyer_box.bind("<FocusIn>",
+                            lambda _e: animate_color(self.buyer_box, "border_color", COLOR_BLUE),
+                            add=True)
+        self.buyer_box.bind("<FocusOut>",
+                            lambda _e: animate_color(self.buyer_box, "border_color", COLOR_BORDER),
+                            add=True)
 
         NeuButton(inner, text="＋  Новый покупатель", width=225, height=54,
                   font=font(15, True, head=True), corner_radius=14,
@@ -2010,12 +2166,25 @@ class App(ctk.CTk):
 
     def update_total(self) -> None:
         total = round(sum(row.total for row in self.rows), 2)
-        self.total_label.configure(text=f"{format_money(total)} руб.")
+        total_text = f"{format_money(total)} руб."
+        try:
+            total_changed = self.total_label.cget("text") != total_text
+        except Exception:
+            total_changed = False
+        self.total_label.configure(text=total_text)
+        if total_changed:
+            self._flash(self.total_label)
 
         count = sum(1 for row in self.rows if not row.is_empty())
+        count_text = f"{count} {_plural(count, ('позиция', 'позиции', 'позиций'))}"
         try:
-            self.count_label.configure(
-                text=f"{count} {_plural(count, ('позиция', 'позиции', 'позиций'))}")
+            count_changed = self.count_label.cget("text") != count_text
+        except Exception:
+            count_changed = False
+        try:
+            self.count_label.configure(text=count_text)
+            if count_changed:
+                self._pulse(self.count_label)
         except Exception:
             pass
 
@@ -2025,6 +2194,25 @@ class App(ctk.CTk):
                                         text_color=COLOR_TEXT)
         else:
             self.weight_label.configure(text="—", text_color=COLOR_MUTED)
+
+    @staticmethod
+    def _flash(label) -> None:
+        """Коротко «вспыхивает» синим — видно, что сумма изменилась."""
+        try:
+            label.configure(text_color=COLOR_BLUE)
+            label.after(280, lambda: label.configure(text_color=COLOR_TEXT))
+        except Exception:
+            pass
+
+    @staticmethod
+    def _pulse(badge) -> None:
+        """Счётчик позиций мягко перекрашивается — заметно живое место."""
+        try:
+            badge.configure(fg_color=COLOR_BLUE, text_color="#FFFFFF")
+            badge.after(240, lambda: badge.configure(fg_color=COLOR_WARM_BG,
+                                                     text_color=COLOR_WARM))
+        except Exception:
+            pass
 
     # --- формирование накладной ------------------------------------------
 
