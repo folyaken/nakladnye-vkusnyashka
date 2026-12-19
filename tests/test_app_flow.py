@@ -185,8 +185,9 @@ check("файлы справочников создались сами",
       all(os.path.exists(os.path.join(TMP, n))
           for n in ("products.xlsx", "buyers.xlsx")), True)
 check("старт: одна пустая строка", len(window.rows), 1)
-check("итого при старте", window.total_label.kwargs["text"], "ИТОГО: 0,00 руб.")
-check("вес при старте", window.weight_label.kwargs["text"], "Вес: —")
+check("итого при старте", window.total_label.kwargs["text"], "0,00 руб.")
+check("вес при старте", window.weight_label.kwargs["text"], "—")
+check("счётчик позиций", window.count_label.kwargs["text"], "0 позиций")
 check("товары загружены", len(window.products) > 0, True)
 check("покупатели из файла в списке",
       "ИП Иванов И. И." in window.buyer_box.kwargs["values"], True)
@@ -200,23 +201,25 @@ window.toggle_theme()
 check("тема обратно на светлую", app.load_settings()["theme"], "light")
 
 row = window.rows[0]
-row.product_var.set("Хлеб белый формовой (коробка 20 шт)")
-check("цена подтянулась", row.price, 900.0)
-check("вес упаковки в строке", row.weight_label.kwargs["text"], "12 кг")
+row.product_var.set("Фантазия груша")
+check("цена подтянулась (коробки)", row.price, 830.0)
+check("вес упаковки в строке", row.weight_label.kwargs["text"], "2,5 кг")
 row.qty_var.set("2")
-check("сумма строки", row.total, 1800.0)
-check("вес строки", row.line_weight, 24.0)
-check("итого обновилось", window.total_label.kwargs["text"], "ИТОГО: 1 800,00 руб.")
-check("вес заказа", window.weight_label.kwargs["text"], "Вес: 24 кг")
+check("сумма строки", row.total, 1660.0)
+check("вес строки", row.line_weight, 5.0)
+check("итого обновилось", window.total_label.kwargs["text"], "1 660,00 руб.")
+check("вес заказа", window.weight_label.kwargs["text"], "5 кг")
+check("счётчик позиций", window.count_label.kwargs["text"], "1 позиция")
 
 window.add_row(focus=True)
 check("вторая строка добавилась", len(window.rows), 2)
-window.rows[1].product_var.set("Торт")
-check("поиск по части названия", window.rows[1].price, 5100.0)
+window.rows[1].product_var.set("Рулет")
+check("поиск по части названия", window.rows[1].price, 1324.0)
 window.rows[1].qty_var.set("1,5")
-check("дробное количество", window.rows[1].total, 7650.0)
-check("вес второй строки", window.rows[1].line_weight, 9.0)
-check("общий вес", window.weight_label.kwargs["text"], "Вес: 33 кг")
+check("дробное количество", window.rows[1].total, 1986.0)
+check("вес второй строки", window.rows[1].line_weight, 6.0)
+check("общий вес", window.weight_label.kwargs["text"], "11 кг")
+check("счётчик позиций", window.count_label.kwargs["text"], "2 позиции")
 
 # пустой магазин
 dialogs.clear()
@@ -245,13 +248,13 @@ check("html + json сохранены",
 html_text = open(os.path.join(folder, [f for f in files if f.endswith(".html")][0]),
                  encoding="utf-8").read()
 check("колонка «Вес» в накладной", "<th>Вес, кг</th>" in html_text, True)
-check("общий вес в накладной", "33 кг" in html_text.replace("\xa0", " "), True)
-check("итого в накладной", "9 450,00".replace(" ", "\xa0") in html_text, True)
+check("общий вес в накладной", "11 кг" in html_text.replace("\xa0", " "), True)
+check("итого в накладной", "3 646,00".replace(" ", "\xa0") in html_text, True)
 check("формат пол-А4", "линия отреза" in html_text, True)
 
 record = app.load_history()[0]
 check("история записана", (record["number"], record["buyer"], record["total_weight"]),
-      (1, "Магазин «У дома»", 33.0))
+      (1, "Магазин «У дома»", 11.0))
 
 # добавление покупателя
 app.ask_text = lambda *a, **k: "ИП Новый Н. Н."

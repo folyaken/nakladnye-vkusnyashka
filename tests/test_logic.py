@@ -12,6 +12,8 @@ import types
 from datetime import datetime
 from pathlib import Path
 
+from openpyxl import Workbook
+
 # на Windows консоль по умолчанию cp1252 — кириллица в логах её ломает
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -83,10 +85,18 @@ path = TMP / "products.xlsx"
 app.create_products_template(str(path))
 products = app.load_products(str(path))
 check("товаров загружено", len(products), len(app.SAMPLE_PRODUCTS))
-check("вес первого товара", products[0].weight, app.SAMPLE_PRODUCTS[0][2])
-check("цена первого товара", products[0].price, app.SAMPLE_PRODUCTS[0][1])
+check("вес первого товара", products[0].weight, app.SAMPLE_PRODUCTS[0][1])
+check("цена первого товара (коробки)", products[0].price, app.SAMPLE_PRODUCTS[0][3])
 
-from openpyxl import Workbook
+# формат реального прайса: цена коробки, а не цена за кг
+wb = Workbook()
+ws = wb.active
+ws.append(["Наименование", "Вес, кг", "Цена за 1 кг", "Цена коробки"])
+ws.append(["Фантазия груша", 2.5, 332, 830])
+wb.save(TMP / "real_format.xlsx")
+real = app.load_products(str(TMP / "real_format.xlsx"))
+check("взята цена коробки, не за кг",
+      (real[0].name, real[0].price, real[0].weight), ("Фантазия груша", 830.0, 2.5))
 
 # старый формат без веса
 wb = Workbook()

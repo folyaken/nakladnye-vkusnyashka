@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Программа «Накладные» — инструкция</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #1D2A38;
+    background: #e9edf3;
+    margin: 0;
+    padding: 20px;
+  }
+  .page {
+    background: #fff;
+    max-width: 190mm;
+    margin: 0 auto;
+    padding: 34px 38px;
+    border-radius: 22px;
+    box-shadow: 0 6px 26px rgba(30, 50, 80, .14);
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    background: linear-gradient(0deg, #eef3ff, #eef3ff);
+    border: 2px solid #dbe6ff;
+    border-radius: 18px;
+    padding: 18px 22px;
+    margin-bottom: 26px;
+  }
+  .head img { width: 72px; height: 72px; border-radius: 16px; }
+  .head h1 { font-size: 25px; margin: 0 0 4px; color: #1B3A8A; }
+  .head p { margin: 0; font-size: 15px; color: #5B6B84; }
+  h2 {
+    font-size: 19px;
+    color: #1B3A8A;
+    margin: 30px 0 12px;
+    padding-left: 14px;
+    border-left: 6px solid #F2B23E;
+    border-radius: 4px;
+  }
+  .step {
+    display: flex;
+    gap: 14px;
+    background: #f6f9ff;
+    border: 1px solid #e2eaff;
+    border-radius: 14px;
+    padding: 14px 18px;
+    margin: 10px 0;
+  }
+  .step .num {
+    flex: 0 0 38px;
+    height: 38px;
+    border-radius: 19px;
+    background: #3B6EF6;
+    color: #fff;
+    font-weight: bold;
+    font-size: 19px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step .txt { font-size: 15.5px; line-height: 1.55; padding-top: 5px; }
+  .step .txt b { color: #1B3A8A; }
+  .btn {
+    display: inline-block;
+    background: #2FA36B;
+    color: #fff;
+    border-radius: 10px;
+    padding: 6px 16px;
+    font-weight: bold;
+    font-size: 14.5px;
+  }
+  .btn.blue { background: #3B6EF6; }
+  .btn.grey { background: #dce4f0; color: #41506B; }
+  .btn.warm { background: #FCEBC6; color: #B67508; }
+  .tip {
+    background: #fdf6e6;
+    border: 1px solid #f3dfae;
+    border-radius: 14px;
+    padding: 13px 18px;
+    font-size: 15px;
+    margin: 12px 0;
+    line-height: 1.55;
+  }
+  .tip b { color: #B67508; }
+  .qa { margin: 10px 0; font-size: 15px; line-height: 1.55; }
+  .qa b { color: #1B3A8A; }
+  .cut {
+    margin: 16px 0;
+    padding: 12px 18px;
+    border: 2px dashed #9aa8bd;
+    border-radius: 12px;
+    font-size: 15px;
+    color: #5B6B84;
+    text-align: center;
+  }
+  .foot {
+    margin-top: 28px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f2;
+    font-size: 13px;
+    color: #8494ab;
+    text-align: center;
+  }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .page { box-shadow: none; border-radius: 0; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="head">
+    <img src="logo.png" alt="Логотип">
+    <div>
+      <h1>Программа «Накладные»</h1>
+      <p>Короткая инструкция: как принять заказ и распечатать накладную</p>
+    </div>
+  </div>
+
+  <h2>Запуск программы</h2>
+  <div class="step"><div class="num">1</div><div class="txt">
+    Открыть папку «Накладные» на рабочем столе.
+  </div></div>
+  <div class="step"><div class="num">2</div><div class="txt">
+    Дважды щёлкнуть по значку <b>Накладные</b>. Программа откроется — ставить
+    ничего не нужно. Если Windows спросит «разрешить?» — нажать <b>«Всё равно запустить»</b>.
+  </div></div>
+
+  <h2>Как выписать накладную</h2>
+  <div class="step"><div class="num">1</div><div class="txt">
+    В поле <b>«Покупатель — магазин или ИП»</b> вписать название магазина.
+    Начните печатать — программа сама подскажет тех, кто уже был.
+    Нажмите стрелочку справа, чтобы выбрать из списка.
+  </div></div>
+  <div class="step"><div class="num">2</div><div class="txt">
+    Если магазина ещё нет в списке — нажмите <span class="btn warm">＋ Новый покупатель</span>
+    и впишите название. Оно сохранится и будет подсказываться в следующий раз.
+  </div></div>
+  <div class="step"><div class="num">3</div><div class="txt">
+    Нажмите синюю кнопку <span class="btn blue">＋ Добавить товар</span>.
+    В строке нажмите стрелочку и выберите товар из прайса —
+    <b>цена и вес коробки подставятся сами</b>.
+  </div></div>
+  <div class="step"><div class="num">4</div><div class="txt">
+    В клетке <b>«Кол-во»</b> напишите количество коробок: целое (10) или
+    дробное через запятую (1,5). Сумма и вес посчитаются сами.
+  </div></div>
+  <div class="step"><div class="num">5</div><div class="txt">
+    Так добавьте все товары из заказа. Ненужную строку уберите крестиком <b>✕</b>.
+    Внизу видно <b>ИТОГО</b> и <b>вес заказа</b>.
+  </div></div>
+  <div class="step"><div class="num">6</div><div class="txt">
+    Нажмите зелёную кнопку <span class="btn">Сформировать накладную →</span>
+    — откроется готовая накладная в браузере.
+  </div></div>
+
+  <div class="tip"><b>Совет:</b> в строке товара нажмите <b>Enter</b> —
+    программа сразу добавит следующую строку. Так набирать заказ быстрее.</div>
+
+  <h2>Печать накладной</h2>
+  <div class="step"><div class="num">1</div><div class="txt">
+    В браузере нажмите зелёную кнопку <b>«Распечатать накладную»</b>
+    (или клавиши <b>Ctrl + P</b>).
+  </div></div>
+  <div class="step"><div class="num">2</div><div class="txt">
+    В окне печати ничего менять не нужно: лист <b>А4</b>, поля «По умолчанию».
+    Нажать <b>«Печать»</b>.
+  </div></div>
+  <div class="step"><div class="num">3</div><div class="txt">
+    Накладная напечаталась на <b>верхней половине листа</b>.
+    Разрежьте лист по пунктирной линии.
+  </div></div>
+  <div class="cut">✂ · · · · · · линия отреза · · · · · · ✂<br>
+    нижнюю половину листа можно выбросить или оставить себе</div>
+
+  <h2>Если не успели распечатать сразу</h2>
+  <div class="step"><div class="num">1</div><div class="txt">
+    Магазины звонят один за другим — это нормально. Все накладные
+    <b>сохраняются сами</b>, ничего не теряется.
+  </div></div>
+  <div class="step"><div class="num">2</div><div class="txt">
+    Нажмите <span class="btn blue">История</span> вверху окна — увидите все
+    накладные по дням. В строке поиска можно набрать название магазина.
+  </div></div>
+  <div class="step"><div class="num">3</div><div class="txt">
+    Рядом с нужной накладной нажмите <b>«Открыть»</b> (посмотреть) или
+    <b>«Печать»</b> — окно печати откроется сразу.
+  </div></div>
+
+  <h2>Полезные мелочи</h2>
+  <div class="qa"><b>Тёмная тема.</b> Кнопка «Тёмная тема / Светлая тема» вверху —
+    если глазам удобнее тёмный экран. Выбор запоминается.</div>
+  <div class="qa"><b>Цены изменились.</b> Откройте файл <b>products.xlsx</b> в Excel,
+    поправьте, сохраните — и в программе нажмите <span class="btn grey">Обновить товары</span>.</div>
+  <div class="qa"><b>Новый товар.</b> Добавьте строчку в products.xlsx — и нажмите
+    «Обновить товары». Он появится в списке.</div>
+  <div class="qa"><b>Список магазинов.</b> Их можно вписать в файл <b>buyers.xlsx</b>
+    (или добавлять кнопкой «＋ Новый покупатель»).</div>
+
+  <h2>Если что-то не так</h2>
+  <div class="qa"><b>Программа показала окошко с текстом.</b> Прочитайте, нажмите
+    «Понятно» и исправьте то, что она просит — чаще всего не введено количество
+    или не выбран товар.</div>
+  <div class="qa"><b>Не печатается.</b> Попробуйте Ctrl + P. Если браузер не открывается —
+    накладные лежат в папке «Накладные» рядом с программой, их можно открыть и позже
+    (или через «История»).</div>
+  <div class="qa"><b>Windows ругается при запуске.</b> Нажмите «Подробнее» →
+    «Всё равно запустить». Программа безопасная.</div>
+
+  <div class="foot">Пекарня «Вкусняшка» · Программа «Накладные»</div>
+</div>
+</body>
+</html>

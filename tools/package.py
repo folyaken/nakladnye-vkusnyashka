@@ -18,7 +18,8 @@ STAGE = ROOT / "пакет"
 OUT_ZIP = ROOT / "Nakladnye.zip"
 
 EXE_NAMES = ("Накладные.exe", "Накладные")   # windows / linux (для проверки)
-REQUIRED = ("products.xlsx", "buyers.xlsx", "ПАМЯТКА.txt")
+REQUIRED = ("products.xlsx", "buyers.xlsx", "ПАМЯТКА.txt",
+            "ИНСТРУКЦИЯ.html", "logo.png")
 
 
 def build() -> int:

@@ -33,7 +33,11 @@ jobs:
         run: python tests/run_tests.py
 
       - name: Сборка Накладные.exe
-        run: python -m PyInstaller --onefile --noconsole --clean --collect-all customtkinter --name "Накладные" app.py
+        run: >
+          python -m PyInstaller --onefile --noconsole --clean
+          --collect-all customtkinter
+          --add-data "logo.png;." --add-data "logo.ico;."
+          --name "Накладные" app.py
 
       - name: Сборка пакета для мамы
         run: python tools/package.py

@@ -79,6 +79,13 @@ COLOR_GREY_HOVER = ("#C7D4E6", "#394352")
 COLOR_BORDER = ("#CBD8E8", "#33404F")       # рамки полей ввода
 COLOR_HIGHLIGHT = ("#FFFFFF", "#2C3745")    # кромка карточек (эффект стекла)
 
+# акцентные плашки, бейджи и чередование строк
+COLOR_ACCENT_BG = ("#E6EEFF", "#22304A")    # фон акцентных плашек
+COLOR_WARM = ("#E8930C", "#F2B23E")         # тёплый акцент (бейджи, цифры)
+COLOR_WARM_BG = ("#FDF2DC", "#3A2E18")      # его фон
+COLOR_ROW_ALT = ("#F1F6FF", "#26303D")      # чередование строк заказа
+COLOR_DANGER_BG = ("#FCE9E9", "#3B2626")    # кнопка удаления
+
 # ширина колонок таблицы заказа (в пикселях)
 W_NUM, W_QTY, W_WEIGHT, W_PRICE, W_SUM, W_DEL = 46, 105, 115, 110, 145, 48
 
@@ -253,23 +260,15 @@ class Product:
     weight: float = 0.0     # вес одной упаковки, кг (0 — не указан)
 
 
-# примеры для файла-заглушки: (товар, цена за упаковку, вес упаковки в кг)
+# примеры для файла-заглушки: (наименование, вес коробки кг, цена за кг, цена коробки)
 SAMPLE_PRODUCTS = [
-    ("Хлеб белый формовой (коробка 20 шт)", 900.00, 12.0),
-    ("Хлеб ржаной «Дарницкий» (коробка 12 шт)", 630.00, 8.4),
-    ("Батон нарезной (коробка 24 шт)", 912.00, 9.6),
-    ("Булочка с маком (коробка 60 шт)", 1320.00, 4.8),
-    ("Булочка с корицей (коробка 60 шт)", 1500.00, 5.4),
-    ("Слойка с яблоком (коробка 40 шт)", 1400.00, 4.0),
-    ("Пирожок с картошкой (коробка 50 шт)", 1500.00, 4.5),
-    ("Пирожок с капустой (коробка 50 шт)", 1500.00, 4.5),
-    ("Сочник с творогом (коробка 40 шт)", 1680.00, 4.4),
-    ("Кекс творожный (коробка 24 шт)", 1560.00, 3.6),
-    ("Печенье овсяное (коробка 10 пачек)", 1450.00, 5.0),
-    ("Рулет маковый (коробка 12 шт)", 1920.00, 4.8),
-    ("Торт «Медовик» (коробка 6 шт)", 5100.00, 6.0),
-    ("Пицца домашняя (коробка 10 шт)", 2300.00, 5.0),
-    ("Лаваш тонкий (коробка 30 шт)", 1200.00, 6.0),
+    ("Фантазия груша", 2.5, 332, 830),
+    ("Пудинг шоколадный", 2, 342, 684),
+    ("Бантики с курагой", 3, 352, 1056),
+    ("Кекс Пудинг", 2, 332, 664),
+    ("Слойка яблочная", 2, 331, 662),
+    ("Рулет 4в1", 4, 331, 1324),
+    ("Сырники", 2, 315, 630),
 ]
 
 # примеры для файла покупателей
@@ -285,13 +284,14 @@ def create_products_template(path: str) -> None:
     wb = Workbook()
     ws = wb.active
     ws.title = "Товары"
-    ws.append(["Товар", "Цена", "Вес, кг"])
-    for name, price, weight in SAMPLE_PRODUCTS:
-        ws.append([name, price, weight])
-    ws.column_dimensions["A"].width = 42
-    ws.column_dimensions["B"].width = 12
-    ws.column_dimensions["C"].width = 12
-    for column in ("A1", "B1", "C1"):
+    ws.append(["Наименование", "Вес, кг", "Цена за 1 кг", "Цена коробки"])
+    for row in SAMPLE_PRODUCTS:
+        ws.append(list(row))
+    ws.column_dimensions["A"].width = 32
+    ws.column_dimensions["B"].width = 10
+    ws.column_dimensions["C"].width = 13
+    ws.column_dimensions["D"].width = 14
+    for column in ("A1", "B1", "C1", "D1"):
         ws[column].font = Font(bold=True)
     wb.save(path)
     wb.close()
@@ -313,23 +313,39 @@ def create_buyers_template(path: str) -> None:
 
 def _detect_columns(header_row) -> Tuple[int, int, Optional[int], bool]:
     """
-    Ищет колонки «Товар», «Цена» и «Вес» по заголовку.
+    Ищет колонки «Наименование», «Цена» и «Вес» по заголовку.
+    Если есть «Цена коробки» — берётся она; «Цена за 1 кг» ценой не считается.
     Возвращает (товар, цена, вес или None, является ли первая строка заголовком).
     """
     name_keys = ("товар", "наименование", "название", "продукция", "product", "name")
     price_keys = ("цена", "стоимость", "price")
+    box_keys = ("короб", "упаков")
     weight_keys = ("вес", "масса", "weight")
+
+    def texts() -> list:
+        return [str(v).strip().lower() if v is not None else "" for v in (header_row or [])]
+
     name_col = price_col = weight_col = None
-    for index, value in enumerate(header_row or []):
-        text = str(value).strip().lower() if value is not None else ""
+    for index, text in enumerate(texts()):
         if not text:
             continue
         if name_col is None and any(key in text for key in name_keys):
             name_col = index
-        elif price_col is None and any(key in text for key in price_keys):
-            price_col = index
         elif weight_col is None and any(key in text for key in weight_keys):
             weight_col = index
+
+    # сначала ищем «цену коробки» (упаковки)
+    for index, text in enumerate(texts()):
+        if any(key in text for key in box_keys) and any(key in text for key in price_keys):
+            price_col = index
+            break
+    # если её нет — обычную цену, но только не «за кг»
+    if price_col is None:
+        for index, text in enumerate(texts()):
+            if any(key in text for key in price_keys) and "кг" not in text:
+                price_col = index
+                break
+
     if name_col is not None and price_col is not None:
         return name_col, price_col, weight_col, True
     # заголовка нет — считаем, что это первые колонки с данными
@@ -708,6 +724,20 @@ def open_in_browser(file_path: str) -> bool:
         return False
 
 
+def load_logo_image(size: int = 52):
+    """Логотип для шапки (CTkImage). None — если Pillow или файла нет."""
+    try:
+        from PIL import Image
+        from customtkinter import CTkImage
+        for path in (resource_path("logo.png"), external_path("logo.png")):
+            if os.path.exists(path):
+                image = Image.open(path).convert("RGBA")
+                return CTkImage(light_image=image, dark_image=image, size=(size, size))
+    except Exception:
+        pass
+    return None
+
+
 # --------------------------------------------------------------------------
 # ИСТОРИЯ НАКЛАДНЫХ (файлы лежат в папке «Накладные»)
 # --------------------------------------------------------------------------
@@ -990,13 +1020,18 @@ class OrderRow:
         self.line_weight: Optional[float] = None  # кол-во × вес упаковки, кг
         self._values_cache: List[str] = list(app.product_names)
 
-        self.number_label = ctk.CTkLabel(parent, text="1", font=font(16, True),
-                                         text_color=COLOR_MUTED, width=W_NUM)
+        self.frame = ctk.CTkFrame(parent, corner_radius=12, border_width=1,
+                                  border_color=COLOR_HIGHLIGHT)
+        self.frame.grid_columnconfigure(1, weight=1)
+
+        self.number_label = ctk.CTkLabel(self.frame, text="1", width=30, height=30,
+                                         corner_radius=15, fg_color=COLOR_ACCENT_BG,
+                                         text_color=COLOR_BLUE, font=font(14, True))
 
         self.product_var = ctk.StringVar(master=app, value="")
         self.product_box = ctk.CTkComboBox(
-            parent, values=self._values_cache, variable=self.product_var,
-            font=font(16), dropdown_font=font(16), height=44, corner_radius=8,
+            self.frame, values=self._values_cache, variable=self.product_var,
+            font=font(16), dropdown_font=font(16), height=44, corner_radius=10,
             border_color=COLOR_BORDER, border_width=1,
             button_color=COLOR_BLUE, button_hover_color=COLOR_BLUE_HOVER,
             dropdown_hover_color="#D6E4FF", dropdown_text_color=COLOR_TEXT,
@@ -1004,23 +1039,23 @@ class OrderRow:
 
         self.qty_var = ctk.StringVar(master=app, value="1")
         self.qty_entry = ctk.CTkEntry(
-            parent, textvariable=self.qty_var, font=font(16), justify="center",
-            height=44, width=W_QTY, corner_radius=8,
+            self.frame, textvariable=self.qty_var, font=font(16), justify="center",
+            height=44, width=W_QTY, corner_radius=10,
             border_color=COLOR_BORDER, border_width=1,
         )
 
-        self.weight_label = ctk.CTkLabel(parent, text="—", font=font(16),
+        self.weight_label = ctk.CTkLabel(self.frame, text="—", font=font(16),
                                          text_color=COLOR_MUTED, width=W_WEIGHT, anchor="e")
 
-        self.price_label = ctk.CTkLabel(parent, text="—", font=font(16),
+        self.price_label = ctk.CTkLabel(self.frame, text="—", font=font(16),
                                         text_color=COLOR_MUTED, width=W_PRICE, anchor="e")
-        self.sum_label = ctk.CTkLabel(parent, text="—", font=font(16, True),
+        self.sum_label = ctk.CTkLabel(self.frame, text="—", font=font(16, True),
                                       text_color=COLOR_TEXT, width=W_SUM, anchor="e")
 
         self.delete_button = ctk.CTkButton(
-            parent, text="✕", width=W_DEL, height=44, font=font(17, True),
-            corner_radius=8, fg_color=COLOR_GREY, hover_color=COLOR_RED,
-            text_color=COLOR_MUTED, command=self.remove,
+            self.frame, text="✕", width=42, height=42, font=font(16, True),
+            corner_radius=12, fg_color=COLOR_DANGER_BG, hover_color=COLOR_RED,
+            text_color=("#C2453D", "#F0A0A0"), command=self.remove,
         )
 
         self.product_var.trace_add("write", self._on_product_changed)
@@ -1032,20 +1067,21 @@ class OrderRow:
 
     def place_at(self, index: int) -> None:
         """Ставит строку в таблицу (строка 0 занята шапкой)."""
-        row = index + 1
-        self.number_label.grid(row=row, column=0, padx=(10, 4), pady=5)
-        self.product_box.grid(row=row, column=1, padx=4, pady=5, sticky="ew")
-        self.qty_entry.grid(row=row, column=2, padx=4, pady=5)
-        self.weight_label.grid(row=row, column=3, padx=4, pady=5, sticky="e")
-        self.price_label.grid(row=row, column=4, padx=4, pady=5, sticky="e")
-        self.sum_label.grid(row=row, column=5, padx=4, pady=5, sticky="e")
-        self.delete_button.grid(row=row, column=6, padx=(4, 12), pady=5)
+        self.frame.configure(fg_color=COLOR_ROW_ALT if index % 2 else COLOR_CARD)
+        self.frame.grid(row=index + 1, column=0, sticky="ew", padx=6, pady=3)
+        self.number_label.grid(row=0, column=0, padx=(12, 4), pady=8)
+        self.product_box.grid(row=0, column=1, padx=4, pady=8, sticky="ew")
+        self.qty_entry.grid(row=0, column=2, padx=4, pady=8)
+        self.weight_label.grid(row=0, column=3, padx=4, pady=8, sticky="e")
+        self.price_label.grid(row=0, column=4, padx=4, pady=8, sticky="e")
+        self.sum_label.grid(row=0, column=5, padx=4, pady=8, sticky="e")
+        self.delete_button.grid(row=0, column=6, padx=(4, 12), pady=8)
         self.number_label.configure(text=str(index + 1))
 
     def destroy(self) -> None:
         for widget in (self.number_label, self.product_box, self.qty_entry,
                        self.weight_label, self.price_label, self.sum_label,
-                       self.delete_button):
+                       self.delete_button, self.frame):
             widget.destroy()
 
     def remove(self) -> None:
@@ -1228,7 +1264,7 @@ class HistoryWindow(ctk.CTkToplevel):
                  f"{WEEKDAYS_RU[date.weekday()]}")
         self._add(ctk.CTkLabel(self.list_frame, text=title, font=font(18, True),
                                text_color=COLOR_BLUE, anchor="w",
-                               fg_color=COLOR_HEADER, corner_radius=8,
+                               fg_color=COLOR_ACCENT_BG, corner_radius=12,
                                height=44)).grid(row=row, column=0, sticky="ew",
                                                 padx=6, pady=(14, 6))
 
@@ -1240,13 +1276,19 @@ class HistoryWindow(ctk.CTkToplevel):
         weight = record.get("total_weight")
         weight_text = f"  ·  вес {format_weight(weight, suffix=True)}" if weight else ""
 
-        frame = ctk.CTkFrame(self.list_frame, fg_color=COLOR_CARD, corner_radius=10)
+        frame = ctk.CTkFrame(self.list_frame, fg_color=COLOR_CARD, corner_radius=14,
+                             border_width=1, border_color=COLOR_HIGHLIGHT)
         self._add(frame).grid(row=row, column=0, sticky="ew", padx=6, pady=3)
-        frame.grid_columnconfigure(0, weight=1)
+        frame.grid_columnconfigure(1, weight=1)
+
+        self._add(ctk.CTkLabel(frame, text=f"№{number}", width=44, height=30,
+                               corner_radius=15, fg_color=COLOR_ACCENT_BG,
+                               text_color=COLOR_BLUE, font=font(13, True))
+                  ).grid(row=0, column=0, padx=(14, 8), pady=12)
 
         info = ctk.CTkFrame(frame, fg_color="transparent")
-        info.grid(row=0, column=0, sticky="ew", padx=16, pady=10)
-        self._add(ctk.CTkLabel(info, text=f"№ {number} — {buyer}", font=font(16, True),
+        self._add(info).grid(row=0, column=1, sticky="ew", pady=10)
+        self._add(ctk.CTkLabel(info, text=buyer, font=font(16, True),
                                text_color=COLOR_TEXT, anchor="w")).pack(anchor="w")
         self._add(ctk.CTkLabel(
             info,
@@ -1255,16 +1297,16 @@ class HistoryWindow(ctk.CTkToplevel):
 
         self._add(ctk.CTkButton(
             frame, text="Открыть", width=130, height=44, font=font(15, True),
-            corner_radius=10, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
-            text_color=COLOR_TEXT,
+            corner_radius=12, fg_color=COLOR_CARD, border_width=2,
+            border_color=COLOR_BORDER, hover_color=COLOR_GREY, text_color=COLOR_TEXT,
             command=lambda r=record: self._open(r, auto_print=False)
-        )).grid(row=0, column=1, padx=(4, 8), pady=10)
+        )).grid(row=0, column=2, padx=(4, 8), pady=10)
 
         self._add(ctk.CTkButton(
             frame, text="Печать", width=130, height=44, font=font(15, True),
-            corner_radius=10, fg_color=COLOR_GREEN, hover_color=COLOR_GREEN_HOVER,
+            corner_radius=12, fg_color=COLOR_GREEN, hover_color=COLOR_GREEN_HOVER,
             command=lambda r=record: self._open(r, auto_print=True)
-        )).grid(row=0, column=2, padx=(0, 12), pady=10)
+        )).grid(row=0, column=3, padx=(0, 12), pady=10)
 
     # --- действия ----------------------------------------------------------
 
@@ -1323,8 +1365,8 @@ class App(ctk.CTk):
     # --- служебное --------------------------------------------------------
 
     def _set_window_icon(self) -> None:
-        """Иконка окна, если рядом (или внутри .exe) лежит icon.ico."""
-        for path in (resource_path("icon.ico"), external_path("icon.ico")):
+        """Иконка окна — logo.ico (внутри .exe или рядом с ним)."""
+        for path in (resource_path("logo.ico"), external_path("logo.ico")):
             if os.path.exists(path):
                 try:
                     self.iconbitmap(path)
@@ -1513,36 +1555,45 @@ class App(ctk.CTk):
         header = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=18,
                               border_width=1, border_color=COLOR_HIGHLIGHT)
         header.grid(row=0, column=0, sticky="ew", padx=18, pady=(16, 10))
-        header.grid_columnconfigure(0, weight=1)
+        header.grid_columnconfigure(1, weight=1)
+
+        logo = load_logo_image(54)
+        if logo is not None:
+            ctk.CTkLabel(header, text="", image=logo, width=54, height=54,
+                         fg_color="transparent").grid(row=0, column=0, padx=(22, 0), pady=16)
+            title_padx = (16, 10)
+        else:
+            title_padx = (22, 10)
 
         titles = ctk.CTkFrame(header, fg_color="transparent")
-        titles.grid(row=0, column=0, sticky="w", padx=22, pady=16)
-        ctk.CTkLabel(titles, text=APP_TITLE, font=font(26, True),
+        titles.grid(row=0, column=1, sticky="w", padx=title_padx, pady=14)
+        ctk.CTkLabel(titles, text=APP_TITLE, font=font(27, True),
                      text_color=COLOR_TEXT, anchor="w").pack(anchor="w")
         today = datetime.now()
         ctk.CTkLabel(titles,
-                     text=f"Сегодня {today.day} {MONTHS_RU[today.month - 1]} {today.year} г.",
-                     font=font(15), text_color=COLOR_MUTED, anchor="w").pack(anchor="w", pady=(2, 0))
+                     text=f"Пекарня «Вкусняшка» · {today.day} {MONTHS_RU[today.month - 1]} {today.year}",
+                     font=font(14), text_color=COLOR_MUTED, anchor="w").pack(anchor="w", pady=(2, 0))
 
-        self.theme_button = ctk.CTkButton(header, text="Тёмная тема", width=165, height=44,
-                                          font=font(15, True), corner_radius=12,
-                                          fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
-                                          text_color=COLOR_TEXT,
-                                          command=self.toggle_theme)
-        self.theme_button.grid(row=0, column=3, padx=(0, 22), pady=16)
-
-        ctk.CTkButton(header, text="История", width=140, height=44,
-                      font=font(15, True), corner_radius=12,
+        ctk.CTkButton(header, text="История", width=140, height=46,
+                      font=font(15, True), corner_radius=14,
                       fg_color=COLOR_BLUE, hover_color=COLOR_BLUE_HOVER,
                       command=self.open_history
-                      ).grid(row=0, column=1, padx=(10, 6), pady=16)
+                      ).grid(row=0, column=2, padx=(10, 8), pady=16)
 
-        ctk.CTkButton(header, text="Обновить товары", width=185, height=44,
-                      font=font(15, True), corner_radius=12,
-                      fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
-                      text_color=COLOR_TEXT,
+        ctk.CTkButton(header, text="Обновить товары", width=185, height=46,
+                      font=font(15, True), corner_radius=14,
+                      fg_color=COLOR_CARD, border_width=2, border_color=COLOR_BORDER,
+                      hover_color=COLOR_GREY, text_color=COLOR_TEXT,
                       command=self.refresh_files
-                      ).grid(row=0, column=2, padx=(0, 6), pady=16)
+                      ).grid(row=0, column=3, padx=(0, 8), pady=16)
+
+        self.theme_button = ctk.CTkButton(header, text="Тёмная тема", width=165, height=46,
+                                          font=font(15, True), corner_radius=14,
+                                          fg_color=COLOR_CARD, border_width=2,
+                                          border_color=COLOR_BORDER,
+                                          hover_color=COLOR_GREY, text_color=COLOR_TEXT,
+                                          command=self.toggle_theme)
+        self.theme_button.grid(row=0, column=4, padx=(0, 22), pady=16)
 
         self._sync_theme_button()
 
@@ -1550,58 +1601,88 @@ class App(ctk.CTk):
         card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=18,
                             border_width=1, border_color=COLOR_HIGHLIGHT)
         card.grid(row=1, column=0, sticky="ew", padx=18, pady=(0, 10))
-        card.grid_columnconfigure(1, weight=1)
+        card.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(card, text="Магазин (покупатель):", font=font(18, True),
-                     text_color=COLOR_TEXT).grid(row=0, column=0, padx=(22, 14),
-                                                 pady=18, sticky="w")
+        inner = ctk.CTkFrame(card, fg_color="transparent")
+        inner.grid(row=0, column=0, sticky="ew", padx=22, pady=16)
+        inner.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(inner, text="ПОКУПАТЕЛЬ — МАГАЗИН ИЛИ ИП", font=font(12, True),
+                     text_color=COLOR_BLUE, anchor="w").grid(row=0, column=0,
+                                                             columnspan=2, sticky="w")
 
         self.buyer_var = ctk.StringVar(master=self, value="")
         self.buyer_box = ctk.CTkComboBox(
-            card, values=self._buyer_values() or [""], variable=self.buyer_var,
-            font=font(17), dropdown_font=font(16), height=48, corner_radius=10,
+            inner, values=self._buyer_values() or [""], variable=self.buyer_var,
+            font=font(18), dropdown_font=font(16), height=52, corner_radius=12,
             border_color=COLOR_BORDER, border_width=1,
             button_color=COLOR_BLUE, button_hover_color=COLOR_BLUE_HOVER,
             dropdown_hover_color="#D6E4FF", dropdown_text_color=COLOR_TEXT,
         )
-        self.buyer_box.grid(row=0, column=1, padx=(0, 12), pady=18, sticky="ew")
+        self.buyer_box.grid(row=1, column=0, sticky="ew", padx=(0, 12), pady=(6, 0))
         self.buyer_var.set("")
 
-        ctk.CTkButton(card, text="+  Новый покупатель", height=48, font=font(15, True),
-                      corner_radius=10, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
-                      text_color=COLOR_TEXT, command=self.add_buyer
-                      ).grid(row=0, column=2, padx=(0, 22), pady=18)
+        ctk.CTkButton(inner, text="＋  Новый покупатель", width=215, height=52,
+                      font=font(15, True), corner_radius=12,
+                      fg_color=COLOR_WARM_BG, hover_color=COLOR_GREY,
+                      text_color=COLOR_WARM, command=self.add_buyer
+                      ).grid(row=1, column=1, pady=(6, 0))
 
     def _build_table_card(self) -> None:
         card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=18,
                             border_width=1, border_color=COLOR_HIGHLIGHT)
         card.grid(row=2, column=0, sticky="nsew", padx=18, pady=(0, 10))
         card.grid_columnconfigure(0, weight=1)
-        card.grid_rowconfigure(0, weight=1)
+        card.grid_rowconfigure(1, weight=1)
+
+        caption = ctk.CTkFrame(card, fg_color="transparent")
+        caption.grid(row=0, column=0, columnspan=2, sticky="ew", padx=22, pady=(16, 2))
+        caption.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(caption, text="ЗАКАЗ", font=font(19, True),
+                     text_color=COLOR_TEXT).grid(row=0, column=0, sticky="w")
+        self.count_label = ctk.CTkLabel(caption, text="0 позиций", font=font(13, True),
+                                        text_color=COLOR_WARM, fg_color=COLOR_WARM_BG,
+                                        corner_radius=13, height=26, width=110)
+        self.count_label.grid(row=0, column=1, sticky="w", padx=14)
+        self.status_label = ctk.CTkLabel(caption, text=self._status_text(), font=font(12),
+                                         text_color=COLOR_MUTED, anchor="e")
+        self.status_label.grid(row=0, column=2, sticky="e")
 
         self.rows_frame = ctk.CTkScrollableFrame(card, fg_color="transparent",
                                                  corner_radius=0)
-        self.rows_frame.grid(row=0, column=0, columnspan=2, sticky="nsew",
-                             padx=10, pady=(10, 0))
-        self.rows_frame.grid_columnconfigure(1, weight=1, minsize=280)
+        self.rows_frame.grid(row=1, column=0, columnspan=2, sticky="nsew",
+                             padx=10, pady=(6, 0))
+        self.rows_frame.grid_columnconfigure(0, weight=1)
 
-        headers = (("№", 0, "center"), ("  Товар", 1, "w"), ("Кол-во", 2, "center"),
-                   ("Вес 1 шт", 3, "e"), ("Цена", 4, "e"), ("Сумма", 5, "e"),
-                   ("", 6, "center"))
-        for text, column, anchor in headers:
-            ctk.CTkLabel(self.rows_frame, text=text, font=font(15, True),
-                         text_color=COLOR_MUTED, fg_color=COLOR_HEADER,
-                         corner_radius=0, height=38, anchor=anchor, padx=6).grid(
-                row=0, column=column, sticky="nsew", pady=(0, 6))
+        header_line = ctk.CTkFrame(self.rows_frame, fg_color=COLOR_HEADER,
+                                   corner_radius=12)
+        header_line.grid(row=0, column=0, sticky="ew", padx=6, pady=(0, 8))
+        header_line.grid_columnconfigure(1, weight=1)
+        # ширины и отступы повторяют строки заказа — колонки не «разъезжаются»
+        columns = (
+            ("№", 0, "center", 30, (12, 4), None),
+            ("Товар", 1, "w", None, 4, "ew"),
+            ("Кол-во", 2, "center", W_QTY, 4, None),
+            ("Вес 1 шт", 3, "e", W_WEIGHT, 4, "e"),
+            ("Цена", 4, "e", W_PRICE, 4, "e"),
+            ("Сумма", 5, "e", W_SUM, 4, "e"),
+            ("", 6, "center", W_DEL, (4, 12), None),
+        )
+        for text, column, anchor, width, padx, sticky in columns:
+            ctk.CTkLabel(header_line, text=text, font=font(14, True),
+                         text_color=COLOR_MUTED, anchor=anchor,
+                         width=width or 0).grid(row=0, column=column, padx=padx,
+                                                pady=10, sticky=sticky)
 
-        ctk.CTkButton(card, text="+  Добавить товар", height=52, font=font(18, True),
-                      corner_radius=10, fg_color=COLOR_BLUE, hover_color=COLOR_BLUE_HOVER,
+        ctk.CTkButton(card, text="＋  Добавить товар", width=270, height=54,
+                      font=font(18, True), corner_radius=14,
+                      fg_color=COLOR_BLUE, hover_color=COLOR_BLUE_HOVER,
                       command=lambda: self.add_row(focus=True)
-                      ).grid(row=1, column=0, sticky="w", padx=20, pady=16)
+                      ).grid(row=2, column=0, sticky="w", padx=20, pady=14)
 
-        self.status_label = ctk.CTkLabel(card, text=self._status_text(), font=font(12),
-                                         text_color=COLOR_MUTED, anchor="e")
-        self.status_label.grid(row=1, column=1, sticky="e", padx=(10, 20))
+        ctk.CTkLabel(card, text="Подсказка: Enter в строке — сразу добавляет следующую",
+                     font=font(12), text_color=COLOR_MUTED, anchor="e"
+                     ).grid(row=2, column=1, sticky="e", padx=(10, 20))
 
     def _build_footer(self) -> None:
         footer = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=18,
@@ -1609,24 +1690,33 @@ class App(ctk.CTk):
         footer.grid(row=3, column=0, sticky="ew", padx=18, pady=(0, 16))
         footer.grid_columnconfigure(2, weight=1)
 
-        self.total_label = ctk.CTkLabel(footer, text="ИТОГО: 0,00 руб.", font=font(28, True),
+        total_card = ctk.CTkFrame(footer, fg_color=COLOR_ACCENT_BG, corner_radius=16)
+        total_card.grid(row=0, column=0, padx=(18, 8), pady=14, sticky="w")
+        ctk.CTkLabel(total_card, text="ИТОГО", font=font(13, True),
+                     text_color=COLOR_BLUE).pack(padx=24, pady=(12, 0), anchor="w")
+        self.total_label = ctk.CTkLabel(total_card, text="0,00 руб.", font=font(30, True),
                                         text_color=COLOR_TEXT)
-        self.total_label.grid(row=0, column=0, padx=(22, 18), pady=18, sticky="w")
+        self.total_label.pack(padx=24, pady=(0, 12), anchor="w")
 
-        self.weight_label = ctk.CTkLabel(footer, text="Вес: —", font=font(20, True),
-                                         text_color=COLOR_MUTED)
-        self.weight_label.grid(row=0, column=1, pady=18, sticky="w")
+        weight_card = ctk.CTkFrame(footer, fg_color=COLOR_WARM_BG, corner_radius=16)
+        weight_card.grid(row=0, column=1, padx=8, pady=14, sticky="w")
+        ctk.CTkLabel(weight_card, text="ВЕС ЗАКАЗА", font=font(13, True),
+                     text_color=COLOR_WARM).pack(padx=24, pady=(12, 0), anchor="w")
+        self.weight_label = ctk.CTkLabel(weight_card, text="—", font=font(22, True),
+                                         text_color=COLOR_TEXT)
+        self.weight_label.pack(padx=24, pady=(0, 12), anchor="w")
 
-        ctk.CTkButton(footer, text="Очистить", width=150, height=58, font=font(16, True),
-                      corner_radius=12, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
-                      text_color=COLOR_TEXT, command=self.clear_order
-                      ).grid(row=0, column=3, padx=(0, 12), pady=18)
+        ctk.CTkButton(footer, text="Очистить", width=150, height=56, font=font(16, True),
+                      corner_radius=14, fg_color=COLOR_CARD, border_width=2,
+                      border_color=COLOR_BORDER, hover_color=COLOR_GREY,
+                      text_color=COLOR_MUTED, command=self.clear_order
+                      ).grid(row=0, column=3, padx=(0, 12), pady=14)
 
-        ctk.CTkButton(footer, text="СФОРМИРОВАТЬ НАКЛАДНУЮ", width=380, height=58,
-                      font=font(19, True), corner_radius=12,
+        ctk.CTkButton(footer, text="Сформировать накладную  →", width=340, height=56,
+                      font=font(18, True), corner_radius=14,
                       fg_color=COLOR_GREEN, hover_color=COLOR_GREEN_HOVER,
                       command=self.create_invoice
-                      ).grid(row=0, column=4, padx=(0, 22), pady=18)
+                      ).grid(row=0, column=4, padx=(0, 18), pady=14)
 
     # --- работа со строками ----------------------------------------------
 
@@ -1678,13 +1768,21 @@ class App(ctk.CTk):
 
     def update_total(self) -> None:
         total = round(sum(row.total for row in self.rows), 2)
-        self.total_label.configure(text=f"ИТОГО: {format_money(total)} руб.")
+        self.total_label.configure(text=f"{format_money(total)} руб.")
+
+        count = sum(1 for row in self.rows if not row.is_empty())
+        try:
+            self.count_label.configure(
+                text=f"{count} {_plural(count, ('позиция', 'позиции', 'позиций'))}")
+        except Exception:
+            pass
+
         weights = [row.line_weight for row in self.rows if row.line_weight is not None]
         if weights:
-            self.weight_label.configure(text=f"Вес: {format_weight(round(sum(weights), 3), True)}",
+            self.weight_label.configure(text=format_weight(round(sum(weights), 3), True),
                                         text_color=COLOR_TEXT)
         else:
-            self.weight_label.configure(text="Вес: —", text_color=COLOR_MUTED)
+            self.weight_label.configure(text="—", text_color=COLOR_MUTED)
 
     # --- формирование накладной ------------------------------------------
 
