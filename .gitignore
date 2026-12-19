@@ -12,3 +12,6 @@ dist/
 settings.json
 Накладные/
 ~$*.xlsx
+
+# служебные вложения из чата
+uploads/
