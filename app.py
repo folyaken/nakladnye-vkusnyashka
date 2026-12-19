@@ -1193,20 +1193,22 @@ class NeuButton(ctk.CTkButton):
         self._base_fg = kwargs.get("fg_color")
         self._hover_fg = kwargs.get("hover_color") or shade(self._base_fg, 1.05)
         self._pressed = False
-        self.bind("<ButtonPress-1>", self._on_press, add=True)
-        self.bind("<ButtonRelease-1>", self._on_release, add=True)
-        self.bind("<Enter>", self._on_enter, add=True)
-        self.bind("<Leave>", self._on_leave, add=True)
+        # ВАЖНО: имена методов не должны совпадать с методами CTkButton
+        # (_on_enter/_on_leave/_on_release) — иначе они перекроют обработку клика
+        self.bind("<ButtonPress-1>", self._neu_press, add=True)
+        self.bind("<ButtonRelease-1>", self._neu_release, add=True)
+        self.bind("<Enter>", self._neu_enter, add=True)
+        self.bind("<Leave>", self._neu_leave, add=True)
 
-    def _on_enter(self, _event=None):
+    def _neu_enter(self, _event=None):
         if not self._pressed:
             animate_color(self, "fg_color", self._hover_fg)
 
-    def _on_leave(self, _event=None):
+    def _neu_leave(self, _event=None):
         self._pressed = False
         animate_color(self, "fg_color", self._base_fg)
 
-    def _on_press(self, _event=None):
+    def _neu_press(self, _event=None):
         self._pressed = True
         try:
             self._anim_gen = getattr(self, "_anim_gen", 0) + 1   # гасим плавность
@@ -1214,7 +1216,7 @@ class NeuButton(ctk.CTkButton):
         except Exception:
             pass
 
-    def _on_release(self, _event=None):
+    def _neu_release(self, _event=None):
         self._pressed = False
         animate_color(self, "fg_color", self._base_fg)
 
