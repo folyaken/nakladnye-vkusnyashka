@@ -4,6 +4,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+# на Windows консоль по умолчанию cp1252 — кириллица в логах её ломает
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 HERE = Path(__file__).resolve().parent
 TESTS = ("test_logic.py", "test_app_flow.py")
 

@@ -13,6 +13,10 @@ import tempfile
 import types
 from pathlib import Path
 
+# на Windows консоль по умолчанию cp1252 — кириллица в логах её ломает
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parents[1]
 TMP = Path(tempfile.mkdtemp(prefix="nakladnye_flow_"))
 
