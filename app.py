@@ -59,20 +59,25 @@ elif sys.platform == "darwin":
 else:
     FAMILY = "DejaVu Sans"
 
-COLOR_BG = "#EEF2F7"          # фон окна
-COLOR_CARD = "#FFFFFF"        # карточки
-COLOR_HEADER = "#E3EAF3"      # шапка таблицы
-COLOR_TEXT = "#15202B"
-COLOR_MUTED = "#5B6B7C"
-COLOR_BLUE = "#1F6FEB"
-COLOR_BLUE_HOVER = "#1559C0"
-COLOR_GREEN = "#1E8E3E"
-COLOR_GREEN_HOVER = "#156B2E"
-COLOR_RED = "#D23B3B"
-COLOR_RED_HOVER = "#AE2C2C"
-COLOR_GREY = "#DCE3EC"
-COLOR_GREY_HOVER = "#C7D1DD"
-COLOR_BORDER = "#C9D4E0"
+# Все цвета заданы парами (светлая тема, тёмная тема) — customtkinter
+# переключает их сам при смене темы, без перерисовки кода и лишней нагрузки.
+# Светлая тема — мягкий неоморфизм: светлый фон, светлые «поднятые» карточки.
+# Тёмная тема — тёмное стекло: глубокий фон, чуть светлее панели с кромкой.
+COLOR_BG = ("#E9EEF6", "#151B23")           # фон окна
+COLOR_CARD = ("#F4F8FD", "#202832")         # карточки
+COLOR_HEADER = ("#E3EBF6", "#27303D")       # шапка таблицы
+COLOR_TEXT = ("#1D2A38", "#E9EFF7")
+COLOR_MUTED = ("#68798D", "#93A2B5")
+COLOR_BLUE = ("#4C7DFF", "#6D93FF")         # акцент
+COLOR_BLUE_HOVER = ("#3A66E0", "#87A6FF")
+COLOR_GREEN = ("#2FA36B", "#37B982")        # главная кнопка
+COLOR_GREEN_HOVER = ("#24875A", "#44C692")
+COLOR_RED = ("#E05757", "#E57070")
+COLOR_RED_HOVER = ("#C74444", "#F08585")
+COLOR_GREY = ("#DCE5F1", "#2B3542")         # нейтральные кнопки
+COLOR_GREY_HOVER = ("#C7D4E6", "#394352")
+COLOR_BORDER = ("#CBD8E8", "#33404F")       # рамки полей ввода
+COLOR_HIGHLIGHT = ("#FFFFFF", "#2C3745")    # кромка карточек (эффект стекла)
 
 # ширина колонок таблицы заказа (в пикселях)
 W_NUM, W_QTY, W_WEIGHT, W_PRICE, W_SUM, W_DEL = 46, 105, 115, 110, 145, 48
@@ -444,25 +449,53 @@ WEEKDAYS_RU = ("понедельник", "вторник", "среда", "чет
                "пятница", "суббота", "воскресенье")
 
 INVOICE_CSS = """
-  @page { size: A4; margin: 14mm 12mm; }
+  /* Бланк печатается на А4 и занимает его ВЕРХНЮЮ половину —
+     после печати лист разрезается по пунктирной линии. */
+  @page { size: A4 portrait; margin: 8mm 10mm; }
   * { box-sizing: border-box; }
   body {
     font-family: "Times New Roman", Times, serif;
-    font-size: 13pt;
+    font-size: 11pt;
     color: #000;
     background: #e9e9e9;
     margin: 0;
     padding: 18px;
   }
-  .sheet {
-    background: #fff;
-    max-width: 190mm;
+  .half {
+    position: relative;
+    width: 190mm;
+    height: 138mm;
     margin: 0 auto;
-    padding: 14mm 12mm;
+    background: #fff;
     box-shadow: 0 2px 14px rgba(0,0,0,.25);
+    padding: 3mm 4mm 2mm;
+    overflow: hidden;
+    page-break-after: always;
+  }
+  .content { height: 100%; }
+  .cutline {
+    position: absolute;
+    left: -18px; right: -18px;
+    bottom: -4mm;
+    border-top: 1px dashed #999;
+  }
+  .cutline span {
+    position: absolute;
+    right: 0; top: 1mm;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 7.5pt;
+    color: #999;
+  }
+  .screenhint {
+    width: 190mm;
+    margin: 26px auto 0;
+    text-align: center;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 13px;
+    color: #888;
   }
   .toolbar {
-    max-width: 190mm;
+    width: 190mm;
     margin: 0 auto 14px auto;
     font-family: Arial, Helvetica, sans-serif;
   }
@@ -476,37 +509,61 @@ INVOICE_CSS = """
     cursor: pointer;
   }
   .toolbar button:hover { background: #156b2e; }
-  .toolbar .hint { font-size: 14px; color: #444; margin-left: 12px; }
+  .toolbar .hint { font-size: 13px; color: #444; margin-left: 12px; }
   h1 {
-    font-size: 19pt;
+    font-size: 15pt;
     text-align: center;
-    margin: 0 0 4px 0;
+    margin: 0;
     text-transform: uppercase;
-    letter-spacing: .5px;
+    letter-spacing: .4px;
   }
-  .subtitle { text-align: center; font-size: 12pt; margin-bottom: 16px; }
-  .parties { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
-  .parties td { padding: 3px 0; vertical-align: top; font-size: 13pt; }
-  .parties .key { width: 115px; white-space: nowrap; }
-  .parties .value { border-bottom: 1px solid #000; font-weight: bold; padding-left: 6px; }
-  table.goods { width: 100%; border-collapse: collapse; margin-top: 6px; }
-  table.goods th, table.goods td { border: 1px solid #000; padding: 6px 8px; font-size: 12.5pt; }
+  .subtitle { text-align: center; font-size: 10.5pt; margin: 1mm 0 3mm; }
+  .parties { width: 100%; border-collapse: collapse; margin-bottom: 3mm; }
+  .parties td { padding: 1.2mm 0; vertical-align: top; font-size: 10.5pt; }
+  .parties .key { width: 92px; white-space: nowrap; }
+  .parties .value { border-bottom: 1px solid #000; font-weight: bold; padding-left: 5px; }
+  table.goods { width: 100%; border-collapse: collapse; }
+  table.goods th, table.goods td { border: 1px solid #000; padding: 1.3mm 2mm; font-size: 10pt; }
   table.goods th { background: #ececec; text-align: center; font-weight: bold; }
-  table.goods td.num { text-align: center; width: 36px; }
-  table.goods td.qty { text-align: center; width: 90px; white-space: nowrap; }
-  table.goods td.weight { text-align: right; width: 95px; white-space: nowrap; }
-  table.goods td.price, table.goods td.sum { text-align: right; width: 110px; white-space: nowrap; }
-  table.goods tr.total td { border: none; padding-top: 10px; font-size: 14pt; }
+  table.goods td.num { text-align: center; width: 26px; }
+  table.goods td.qty { text-align: center; width: 60px; white-space: nowrap; }
+  table.goods td.weight { text-align: right; width: 64px; white-space: nowrap; }
+  table.goods td.price, table.goods td.sum { text-align: right; width: 80px; white-space: nowrap; }
+  table.goods tr.total td { border: none; padding: 2.5mm 2mm 0; font-size: 11pt; }
   table.goods tr.total td.label { text-align: right; font-weight: bold; }
   table.goods tr.total td.value { text-align: right; font-weight: bold; white-space: nowrap; }
-  .summary { margin-top: 14px; font-size: 13pt; line-height: 1.5; }
-  .signatures { width: 100%; margin-top: 34px; border-collapse: collapse; }
-  .signatures td { font-size: 12.5pt; padding-top: 18px; width: 50%; }
+  .summary { margin-top: 2.5mm; font-size: 10pt; line-height: 1.35; }
+  .signatures { width: 100%; margin-top: 6mm; border-collapse: collapse; }
+  .signatures td { font-size: 10pt; padding-top: 4mm; width: 50%; }
+  /* много позиций — уплотняем, чтобы всё влезло в половину листа */
+  .dense table.goods th, .dense table.goods td { padding: 0.8mm 1.6mm; font-size: 9pt; }
+  .dense .parties td { padding: 0.8mm 0; font-size: 10pt; }
+  .dense h1 { font-size: 14pt; }
+  .dense .signatures { margin-top: 4mm; }
+  .dense .signatures td { padding-top: 3mm; }
   @media print {
     body { background: #fff; padding: 0; }
-    .sheet { box-shadow: none; max-width: none; margin: 0; padding: 0; }
+    .half { box-shadow: none; width: auto; margin: 0; }
+    .cutline { left: 0; right: 0; bottom: -3mm; }
     .no-print { display: none !important; }
   }
+"""
+
+# Страховка: если позиций очень много, бланк один раз при открытии
+# уменьшается по высоте, чтобы точно уместиться в половину листа.
+FIT_SCRIPT = """
+<script>
+window.addEventListener('load', function () {
+  var box = document.querySelector('.half'), inner = document.querySelector('.content');
+  if (!box || !inner) return;
+  var k = box.clientHeight / inner.scrollHeight;
+  if (k < 1) {
+    inner.style.transformOrigin = 'top left';
+    inner.style.transform = 'scale(' + k + ')';
+    inner.style.width = (100 / k) + '%';
+  }
+});
+</script>
 """
 
 
@@ -552,10 +609,11 @@ def build_invoice_html(number: int, date: datetime, buyer: str,
             "\n        </tr>"
         )
     total_cols = 5 if has_weight else 4
-    print_script = ""
+    density_class = " dense" if len(lines) > 11 else ""
+    print_script = FIT_SCRIPT
     if auto_print:
-        print_script = ("\n<script>window.onload = function () {"
-                        " setTimeout(function () { window.print(); }, 400); };</script>")
+        print_script += ("\n<script>window.onload = function () {"
+                         " setTimeout(function () { window.print(); }, 400); };</script>")
 
     return f"""<!DOCTYPE html>
 <html lang="ru">
@@ -567,10 +625,11 @@ def build_invoice_html(number: int, date: datetime, buyer: str,
 <body>
   <div class="toolbar no-print">
     <button onclick="window.print()">Распечатать накладную</button>
-    <span class="hint">Проверьте накладную и нажмите кнопку (или Ctrl+P).</span>
+    <span class="hint">Печать: А4, поля «По умолчанию». Готовый лист разрезать по пунктирной линии.</span>
   </div>
 
-  <div class="sheet">
+  <div class="half{density_class}">
+    <div class="content">
     <h1>Накладная № {number}</h1>
     <div class="subtitle">от {date_long}</div>
 
@@ -582,10 +641,6 @@ def build_invoice_html(number: int, date: datetime, buyer: str,
       <tr>
         <td class="key">Покупатель:</td>
         <td class="value">{escape(buyer)}</td>
-      </tr>
-      <tr>
-        <td class="key">Дата:</td>
-        <td class="value">{date_short}</td>
       </tr>
     </table>
 
@@ -622,7 +677,10 @@ def build_invoice_html(number: int, date: datetime, buyer: str,
         <td>Получил ______________________ /______________/</td>
       </tr>
     </table>
+    </div>
+    <div class="cutline"><span>линия отреза</span></div>
   </div>
+  <div class="screenhint no-print">Ниже — вторая половина листа: разрежьте по пунктирной линии.</div>
 </body>
 </html>{print_script}
 """
@@ -1233,6 +1291,7 @@ class App(ctk.CTk):
         super().__init__(fg_color=COLOR_BG)
 
         self.settings = load_settings()
+        ctk.set_appearance_mode(self.settings.get("theme", "light"))
         self.products: List[Product] = []
         self.products_by_name: Dict[str, Product] = {}
         self.product_names: List[str] = []
@@ -1432,10 +1491,27 @@ class App(ctk.CTk):
     def open_history(self) -> None:
         HistoryWindow(self)
 
+    def toggle_theme(self) -> None:
+        """Светлая ⇄ тёмная тема. Выбор запоминается."""
+        dark = str(self.settings.get("theme", "light")).lower() == "dark"
+        mode = "light" if dark else "dark"
+        self.settings["theme"] = mode
+        save_settings(self.settings)
+        ctk.set_appearance_mode(mode)
+        self._sync_theme_button()
+
+    def _sync_theme_button(self) -> None:
+        dark = str(self.settings.get("theme", "light")).lower() == "dark"
+        try:
+            self.theme_button.configure(text="Светлая тема" if dark else "Тёмная тема")
+        except Exception:
+            pass
+
     # --- интерфейс --------------------------------------------------------
 
     def _build_header(self) -> None:
-        header = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=14)
+        header = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=18,
+                              border_width=1, border_color=COLOR_HIGHLIGHT)
         header.grid(row=0, column=0, sticky="ew", padx=18, pady=(16, 10))
         header.grid_columnconfigure(0, weight=1)
 
@@ -1448,21 +1524,31 @@ class App(ctk.CTk):
                      text=f"Сегодня {today.day} {MONTHS_RU[today.month - 1]} {today.year} г.",
                      font=font(15), text_color=COLOR_MUTED, anchor="w").pack(anchor="w", pady=(2, 0))
 
-        ctk.CTkButton(header, text="История", width=150, height=44,
-                      font=font(15, True), corner_radius=10,
+        self.theme_button = ctk.CTkButton(header, text="Тёмная тема", width=165, height=44,
+                                          font=font(15, True), corner_radius=12,
+                                          fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
+                                          text_color=COLOR_TEXT,
+                                          command=self.toggle_theme)
+        self.theme_button.grid(row=0, column=3, padx=(0, 22), pady=16)
+
+        ctk.CTkButton(header, text="История", width=140, height=44,
+                      font=font(15, True), corner_radius=12,
                       fg_color=COLOR_BLUE, hover_color=COLOR_BLUE_HOVER,
                       command=self.open_history
                       ).grid(row=0, column=1, padx=(10, 6), pady=16)
 
-        ctk.CTkButton(header, text="Обновить товары", width=190, height=44,
-                      font=font(15, True), corner_radius=10,
+        ctk.CTkButton(header, text="Обновить товары", width=185, height=44,
+                      font=font(15, True), corner_radius=12,
                       fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
                       text_color=COLOR_TEXT,
                       command=self.refresh_files
-                      ).grid(row=0, column=2, padx=(0, 22), pady=16)
+                      ).grid(row=0, column=2, padx=(0, 6), pady=16)
+
+        self._sync_theme_button()
 
     def _build_buyer_card(self) -> None:
-        card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=14)
+        card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=18,
+                            border_width=1, border_color=COLOR_HIGHLIGHT)
         card.grid(row=1, column=0, sticky="ew", padx=18, pady=(0, 10))
         card.grid_columnconfigure(1, weight=1)
 
@@ -1487,7 +1573,8 @@ class App(ctk.CTk):
                       ).grid(row=0, column=2, padx=(0, 22), pady=18)
 
     def _build_table_card(self) -> None:
-        card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=14)
+        card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=18,
+                            border_width=1, border_color=COLOR_HIGHLIGHT)
         card.grid(row=2, column=0, sticky="nsew", padx=18, pady=(0, 10))
         card.grid_columnconfigure(0, weight=1)
         card.grid_rowconfigure(0, weight=1)
@@ -1517,7 +1604,8 @@ class App(ctk.CTk):
         self.status_label.grid(row=1, column=1, sticky="e", padx=(10, 20))
 
     def _build_footer(self) -> None:
-        footer = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=14)
+        footer = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=18,
+                              border_width=1, border_color=COLOR_HIGHLIGHT)
         footer.grid(row=3, column=0, sticky="ew", padx=18, pady=(0, 16))
         footer.grid_columnconfigure(2, weight=1)
 

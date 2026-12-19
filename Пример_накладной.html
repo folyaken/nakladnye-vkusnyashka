@@ -4,25 +4,53 @@
 <meta charset="utf-8">
 <title>Накладная № 1 от 19.12.2026</title>
 <style>
-  @page { size: A4; margin: 14mm 12mm; }
+  /* Бланк печатается на А4 и занимает его ВЕРХНЮЮ половину —
+     после печати лист разрезается по пунктирной линии. */
+  @page { size: A4 portrait; margin: 8mm 10mm; }
   * { box-sizing: border-box; }
   body {
     font-family: "Times New Roman", Times, serif;
-    font-size: 13pt;
+    font-size: 11pt;
     color: #000;
     background: #e9e9e9;
     margin: 0;
     padding: 18px;
   }
-  .sheet {
-    background: #fff;
-    max-width: 190mm;
+  .half {
+    position: relative;
+    width: 190mm;
+    height: 138mm;
     margin: 0 auto;
-    padding: 14mm 12mm;
+    background: #fff;
     box-shadow: 0 2px 14px rgba(0,0,0,.25);
+    padding: 3mm 4mm 2mm;
+    overflow: hidden;
+    page-break-after: always;
+  }
+  .content { height: 100%; }
+  .cutline {
+    position: absolute;
+    left: -18px; right: -18px;
+    bottom: -4mm;
+    border-top: 1px dashed #999;
+  }
+  .cutline span {
+    position: absolute;
+    right: 0; top: 1mm;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 7.5pt;
+    color: #999;
+  }
+  .screenhint {
+    width: 190mm;
+    margin: 26px auto 0;
+    text-align: center;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 13px;
+    color: #888;
   }
   .toolbar {
-    max-width: 190mm;
+    width: 190mm;
     margin: 0 auto 14px auto;
     font-family: Arial, Helvetica, sans-serif;
   }
@@ -36,35 +64,42 @@
     cursor: pointer;
   }
   .toolbar button:hover { background: #156b2e; }
-  .toolbar .hint { font-size: 14px; color: #444; margin-left: 12px; }
+  .toolbar .hint { font-size: 13px; color: #444; margin-left: 12px; }
   h1 {
-    font-size: 19pt;
+    font-size: 15pt;
     text-align: center;
-    margin: 0 0 4px 0;
+    margin: 0;
     text-transform: uppercase;
-    letter-spacing: .5px;
+    letter-spacing: .4px;
   }
-  .subtitle { text-align: center; font-size: 12pt; margin-bottom: 16px; }
-  .parties { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
-  .parties td { padding: 3px 0; vertical-align: top; font-size: 13pt; }
-  .parties .key { width: 115px; white-space: nowrap; }
-  .parties .value { border-bottom: 1px solid #000; font-weight: bold; padding-left: 6px; }
-  table.goods { width: 100%; border-collapse: collapse; margin-top: 6px; }
-  table.goods th, table.goods td { border: 1px solid #000; padding: 6px 8px; font-size: 12.5pt; }
+  .subtitle { text-align: center; font-size: 10.5pt; margin: 1mm 0 3mm; }
+  .parties { width: 100%; border-collapse: collapse; margin-bottom: 3mm; }
+  .parties td { padding: 1.2mm 0; vertical-align: top; font-size: 10.5pt; }
+  .parties .key { width: 92px; white-space: nowrap; }
+  .parties .value { border-bottom: 1px solid #000; font-weight: bold; padding-left: 5px; }
+  table.goods { width: 100%; border-collapse: collapse; }
+  table.goods th, table.goods td { border: 1px solid #000; padding: 1.3mm 2mm; font-size: 10pt; }
   table.goods th { background: #ececec; text-align: center; font-weight: bold; }
-  table.goods td.num { text-align: center; width: 36px; }
-  table.goods td.qty { text-align: center; width: 90px; white-space: nowrap; }
-  table.goods td.weight { text-align: right; width: 95px; white-space: nowrap; }
-  table.goods td.price, table.goods td.sum { text-align: right; width: 110px; white-space: nowrap; }
-  table.goods tr.total td { border: none; padding-top: 10px; font-size: 14pt; }
+  table.goods td.num { text-align: center; width: 26px; }
+  table.goods td.qty { text-align: center; width: 60px; white-space: nowrap; }
+  table.goods td.weight { text-align: right; width: 64px; white-space: nowrap; }
+  table.goods td.price, table.goods td.sum { text-align: right; width: 80px; white-space: nowrap; }
+  table.goods tr.total td { border: none; padding: 2.5mm 2mm 0; font-size: 11pt; }
   table.goods tr.total td.label { text-align: right; font-weight: bold; }
   table.goods tr.total td.value { text-align: right; font-weight: bold; white-space: nowrap; }
-  .summary { margin-top: 14px; font-size: 13pt; line-height: 1.5; }
-  .signatures { width: 100%; margin-top: 34px; border-collapse: collapse; }
-  .signatures td { font-size: 12.5pt; padding-top: 18px; width: 50%; }
+  .summary { margin-top: 2.5mm; font-size: 10pt; line-height: 1.35; }
+  .signatures { width: 100%; margin-top: 6mm; border-collapse: collapse; }
+  .signatures td { font-size: 10pt; padding-top: 4mm; width: 50%; }
+  /* много позиций — уплотняем, чтобы всё влезло в половину листа */
+  .dense table.goods th, .dense table.goods td { padding: 0.8mm 1.6mm; font-size: 9pt; }
+  .dense .parties td { padding: 0.8mm 0; font-size: 10pt; }
+  .dense h1 { font-size: 14pt; }
+  .dense .signatures { margin-top: 4mm; }
+  .dense .signatures td { padding-top: 3mm; }
   @media print {
     body { background: #fff; padding: 0; }
-    .sheet { box-shadow: none; max-width: none; margin: 0; padding: 0; }
+    .half { box-shadow: none; width: auto; margin: 0; }
+    .cutline { left: 0; right: 0; bottom: -3mm; }
     .no-print { display: none !important; }
   }
 </style>
@@ -72,10 +107,11 @@
 <body>
   <div class="toolbar no-print">
     <button onclick="window.print()">Распечатать накладную</button>
-    <span class="hint">Проверьте накладную и нажмите кнопку (или Ctrl+P).</span>
+    <span class="hint">Печать: А4, поля «По умолчанию». Готовый лист разрезать по пунктирной линии.</span>
   </div>
 
-  <div class="sheet">
+  <div class="half">
+    <div class="content">
     <h1>Накладная № 1</h1>
     <div class="subtitle">от «19» декабря 2026 г.</div>
 
@@ -87,10 +123,6 @@
       <tr>
         <td class="key">Покупатель:</td>
         <td class="value">Магазин «Ромашка», ул. Ленина, 14</td>
-      </tr>
-      <tr>
-        <td class="key">Дата:</td>
-        <td class="value">19.12.2026</td>
       </tr>
     </table>
 
@@ -110,23 +142,24 @@
         <tr><td class="num">2</td><td class="name">Булочка с маком (коробка 60 шт)</td><td class="qty">3</td><td class="weight">14,4 кг</td><td class="price">1 320,00</td><td class="sum">3 960,00</td></tr>
         <tr><td class="num">3</td><td class="name">Торт «Медовик» (коробка 6 шт)</td><td class="qty">1,5</td><td class="weight">9 кг</td><td class="price">5 100,00</td><td class="sum">7 650,00</td></tr>
         <tr><td class="num">4</td><td class="name">Сочник с творогом (коробка 40 шт)</td><td class="qty">4</td><td class="weight">17,6 кг</td><td class="price">1 680,00</td><td class="sum">6 720,00</td></tr>
+        <tr><td class="num">5</td><td class="name">Печенье овсяное (коробка 10 пачек)</td><td class="qty">1</td><td class="weight">5 кг</td><td class="price">1 450,00</td><td class="sum">1 450,00</td></tr>
       </tbody>
       <tfoot>
         <tr class="total">
           <td colspan="5" class="label">ИТОГО:</td>
-          <td class="value">20 130,00</td>
+          <td class="value">21 580,00</td>
         </tr>
         <tr class="total">
           <td colspan="3" class="label">Общий вес:</td>
-          <td class="value">65 кг</td>
+          <td class="value">70 кг</td>
           <td colspan="2"></td>
         </tr>
       </tfoot>
     </table>
 
     <div class="summary">
-      Всего наименований 4, на сумму 20 130,00 руб.<br>
-      <b>Двадцать тысяч сто тридцать рублей 00 копеек</b>
+      Всего наименований 5, на сумму 21 580,00 руб.<br>
+      <b>Двадцать одна тысяча пятьсот восемьдесят рублей 00 копеек</b>
     </div>
 
     <table class="signatures">
@@ -135,6 +168,22 @@
         <td>Получил ______________________ /______________/</td>
       </tr>
     </table>
+    </div>
+    <div class="cutline"><span>линия отреза</span></div>
   </div>
+  <div class="screenhint no-print">Ниже — вторая половина листа: разрежьте по пунктирной линии.</div>
 </body>
 </html>
+<script>
+window.addEventListener('load', function () {
+  var box = document.querySelector('.half'), inner = document.querySelector('.content');
+  if (!box || !inner) return;
+  var k = box.clientHeight / inner.scrollHeight;
+  if (k < 1) {
+    inner.style.transformOrigin = 'top left';
+    inner.style.transform = 'scale(' + k + ')';
+    inner.style.width = (100 / k) + '%';
+  }
+});
+</script>
+
