@@ -98,6 +98,19 @@ real = app.load_products(str(TMP / "real_format.xlsx"))
 check("взята цена коробки, не за кг",
       (real[0].name, real[0].price, real[0].weight), ("Фантазия груша", 830.0, 2.5))
 
+# над таблицей есть строки-заголовки листа («ПРАЙС-ЛИСТ», дата и т. п.)
+wb = Workbook()
+ws = wb.active
+ws.append(["ПРАЙС-ЛИСТ от 01.09.2026"])
+ws.append([])
+ws.append(["Наименование", "Вес, кг", "Цена за 1 кг", "Цена коробки"])
+ws.append(["Улитка", 2, 358, 716])
+ws.append(["Итого"])
+wb.save(TMP / "titled.xlsx")
+titled = app.load_products(str(TMP / "titled.xlsx"))
+check("шапка не в первой строке",
+      [(p.name, p.price) for p in titled], [("Улитка", 716.0)])
+
 # старый формат без веса
 wb = Workbook()
 ws = wb.active

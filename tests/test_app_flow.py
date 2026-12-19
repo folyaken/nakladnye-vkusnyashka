@@ -189,8 +189,10 @@ check("итого при старте", window.total_label.kwargs["text"], "0,00
 check("вес при старте", window.weight_label.kwargs["text"], "—")
 check("счётчик позиций", window.count_label.kwargs["text"], "0 позиций")
 check("товары загружены", len(window.products) > 0, True)
-check("покупатели из файла в списке",
-      "ИП Иванов И. И." in window.buyer_box.kwargs["values"], True)
+check("покупатели из файла в подсказках",
+      "ИП Иванов И. И." in window.buyer_suggest.values(), True)
+check("подсказки по товарам работают",
+      any("Слойка" in v for v in window.rows[0].suggest.values()), True)
 
 # темы
 check("кнопка темы при старте", window.theme_button.kwargs["text"], "Тёмная тема")
@@ -262,7 +264,7 @@ dialogs.clear()
 window.add_buyer()
 check("покупатель в настройках", app.load_settings()["added_buyers"], ["ИП Новый Н. Н."])
 check("покупатель в автодополнении",
-      "ИП Новый Н. Н." in window.buyer_box.kwargs["values"], True)
+      "ИП Новый Н. Н." in window.buyer_suggest.values(), True)
 check("подставлен в поле", window.buyer_var.get(), "ИП Новый Н. Н.")
 
 # вторая накладная — нумерация растёт
