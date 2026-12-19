@@ -81,6 +81,9 @@ class FakeWidget:
     def grid_rowconfigure(self, *a, **k):
         pass
 
+    def grid_propagate(self, *a, **k):
+        pass
+
     def update_idletasks(self):
         pass
 
@@ -194,15 +197,13 @@ check("покупатели из файла в подсказках",
 check("подсказки по товарам работают",
       any("Слойка" in v for v in window.rows[0].suggest.values()), True)
 
-# темы
-check("кнопка темы при старте", window.theme_button.kwargs["text"], "Тёмная тема")
+# темы (по умолчанию — тёмная)
+check("кнопка темы при старте", window.theme_button.kwargs["text"].strip(), "Светлая тема")
 window.toggle_theme()
-window._rebuild_ui()   # в тестах таймеры не тикают — «следующий тик» вызываем сами
-check("тема переключилась", app.load_settings()["theme"], "dark")
-check("текст кнопки сменился", window.theme_button.kwargs["text"], "Светлая тема")
+check("тема переключилась на светлую", app.load_settings()["theme"], "light")
+check("текст кнопки сменился", window.theme_button.kwargs["text"].strip(), "Тёмная тема")
 window.toggle_theme()
-window._rebuild_ui()
-check("тема обратно на светлую", app.load_settings()["theme"], "light")
+check("тема обратно на тёмную", app.load_settings()["theme"], "dark")
 
 row = window.rows[0]
 row.product_var.set("Фантазия груша")
@@ -297,13 +298,11 @@ check("обычный HTML открыт", len(opened) == 1 and opened[0].endswit
 
 # смена темы сохраняет введённый заказ
 window.toggle_theme()
-window._rebuild_ui()
 check("заказ пережил смену темы",
       (len(window.rows), window.rows[0].product_var.get()), (2, "Фантазия груша"))
 check("итого сохранилось", window.total_label.kwargs["text"], "3 646,00 руб.")
 check("вторая строка сохранилась", window.rows[1].qty_var.get(), "1,5")
 window.toggle_theme()
-window._rebuild_ui()
 
 # безвредные ошибки виджетов не показывают окно, а пишутся в лог
 TclErr = type("TclError", (Exception,), {})
@@ -325,6 +324,12 @@ window.clear_order()
 check("после очистки пусто",
       (len(window.rows), window.rows[0].is_empty(), window.buyer_var.get()),
       (1, True, ""))
+
+# степпер количества [−] [+]
+window.rows[0].step_qty(1)
+check("+1 к количеству", window.rows[0].qty_var.get(), "2")
+window.rows[0].step_qty(-2)
+check("минус до нуля — пустое поле", window.rows[0].qty_var.get(), "")
 
 # ------------------------------------------------- первый запуск «с нуля»
 for name in ("products.xlsx", "buyers.xlsx", "settings.json"):
