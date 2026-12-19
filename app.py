@@ -1059,18 +1059,31 @@ def shade(color, factor: float = 0.85):
     return one(color) if isinstance(color, str) else color
 
 
+def safe_configure(widget, **kwargs) -> None:
+    """Настроить виджет, молча пережив его уничтожение."""
+    try:
+        widget.configure(**kwargs)
+    except Exception:
+        pass
+
+
+def safe_alpha(window, value: float) -> None:
+    """Изменить прозрачность окна, молча пережив его закрытие."""
+    try:
+        window.attributes("-alpha", value)
+    except Exception:
+        pass
+
+
 def fade_in(window, steps: int = 7, delay: int = 18) -> None:
     """Мягкое появление окна (не больше 150 мс — ноутбук не заметит)."""
     try:
         window.attributes("-alpha", 0.0)
         for step in range(1, steps + 1):
             window.after(step * delay,
-                         lambda a=step / steps: window.attributes("-alpha", a))
+                         lambda a=step / steps: safe_alpha(window, a))
     except Exception:
-        try:
-            window.attributes("-alpha", 1.0)
-        except Exception:
-            pass
+        safe_alpha(window, 1.0)
 
 
 def fade_out(window, done=None, steps: int = 4, delay: int = 14) -> None:
@@ -1085,7 +1098,7 @@ def fade_out(window, done=None, steps: int = 4, delay: int = 14) -> None:
     try:
         for step in range(1, steps + 1):
             window.after(step * delay,
-                         lambda a=1 - step / steps: window.attributes("-alpha", a))
+                         lambda a=1 - step / steps: safe_alpha(window, a))
         window.after(steps * delay + 10, finish)
     except Exception:
         finish()
@@ -1301,7 +1314,11 @@ class SuggestBox:
 
     def _pick(self, value: str) -> None:
         self.var.set(value)
-        self.close()
+        # закрываем список следующим тиком — кнопка выбора живёт внутри него
+        try:
+            self.entry.after(10, self.close)
+        except Exception:
+            self.close()
         if self.on_pick is not None:
             try:
                 self.on_pick(value)
@@ -1429,7 +1446,12 @@ class OrderRow:
             widget.destroy()
 
     def remove(self) -> None:
-        self.app.remove_row(self)
+        # удаляем следующим тиком: кнопка живёт внутри удаляемой строки,
+        # и мгновенное удаление ломает обработку текущего клика
+        try:
+            self.frame.after(10, lambda: self.app.remove_row(self))
+        except Exception:
+            self.app.remove_row(self)
 
     def focus_product(self) -> None:
         try:
@@ -1728,10 +1750,26 @@ class App(ctk.CTk):
             return f"{width}x{height}"
 
     def _on_unhandled_error(self, exc_type, exc_value, _traceback) -> None:
-        """Любая неожиданная ошибка показывается окном, а не роняет программу."""
+        """Любая неожиданная ошибка не роняет программу."""
+        text = f"{exc_type.__name__}: {exc_value}"
+        # «bad window path name» — безвредные ошибки жизненного цикла виджетов
+        # (обновление интерфейса уже удалило виджет) — тихо пишем в лог
+        if "bad window path name" in text:
+            self._log_error(text)
+            return
+        self._log_error(text)
         show_message(self, "Ошибка",
                      "Произошла непредвиденная ошибка, но программа продолжает работать.\n\n"
-                     f"{exc_type.__name__}: {exc_value}", kind="error")
+                     f"{text}\n\nПодробности — в файле errors.log рядом с программой.",
+                     kind="error")
+
+    @staticmethod
+    def _log_error(text: str) -> None:
+        try:
+            with open(external_path("errors.log"), "a", encoding="utf-8") as handle:
+                handle.write(f"{datetime.now().isoformat(timespec='seconds')}  {text}\n")
+        except Exception:
+            pass
 
     def _show_startup_message(self) -> None:
         if self.startup_message:
@@ -1887,11 +1925,13 @@ class App(ctk.CTk):
             ctk.set_appearance_mode("Dark" if mode == "dark" else "Light")
         except Exception:
             pass
-        self._rebuild_ui()
+        # пересобираем окно следующим тиком: текущий клик должен спокойно
+        # доработать на живых виджетах — иначе библиотека достаётся уже
+        # удалённой кнопке и падает с «bad window path name»
         try:
-            self.update_idletasks()
+            self.after(10, self._rebuild_ui)
         except Exception:
-            pass
+            self._rebuild_ui()
 
     def _rebuild_ui(self) -> None:
         """
@@ -2202,7 +2242,7 @@ class App(ctk.CTk):
         """Коротко «вспыхивает» синим — видно, что сумма изменилась."""
         try:
             label.configure(text_color=COLOR_BLUE)
-            label.after(280, lambda: label.configure(text_color=COLOR_TEXT))
+            label.after(280, lambda: safe_configure(label, text_color=COLOR_TEXT))
         except Exception:
             pass
 
@@ -2211,8 +2251,8 @@ class App(ctk.CTk):
         """Счётчик позиций мягко перекрашивается — заметно живое место."""
         try:
             badge.configure(fg_color=COLOR_BLUE, text_color="#FFFFFF")
-            badge.after(240, lambda: badge.configure(fg_color=COLOR_WARM_BG,
-                                                     text_color=COLOR_WARM))
+            badge.after(240, lambda: safe_configure(badge, fg_color=COLOR_WARM_BG,
+                                                    text_color=COLOR_WARM))
         except Exception:
             pass
 

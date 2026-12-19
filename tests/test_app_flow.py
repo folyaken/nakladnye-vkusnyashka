@@ -197,9 +197,11 @@ check("подсказки по товарам работают",
 # темы
 check("кнопка темы при старте", window.theme_button.kwargs["text"], "Тёмная тема")
 window.toggle_theme()
+window._rebuild_ui()   # в тестах таймеры не тикают — «следующий тик» вызываем сами
 check("тема переключилась", app.load_settings()["theme"], "dark")
 check("текст кнопки сменился", window.theme_button.kwargs["text"], "Светлая тема")
 window.toggle_theme()
+window._rebuild_ui()
 check("тема обратно на светлую", app.load_settings()["theme"], "light")
 
 row = window.rows[0]
@@ -295,11 +297,25 @@ check("обычный HTML открыт", len(opened) == 1 and opened[0].endswit
 
 # смена темы сохраняет введённый заказ
 window.toggle_theme()
+window._rebuild_ui()
 check("заказ пережил смену темы",
       (len(window.rows), window.rows[0].product_var.get()), (2, "Фантазия груша"))
 check("итого сохранилось", window.total_label.kwargs["text"], "3 646,00 руб.")
 check("вторая строка сохранилась", window.rows[1].qty_var.get(), "1,5")
 window.toggle_theme()
+window._rebuild_ui()
+
+# безвредные ошибки виджетов не показывают окно, а пишутся в лог
+TclErr = type("TclError", (Exception,), {})
+dialogs.clear()
+window._on_unhandled_error(TclErr,
+                           TclErr('bad window path name ".!neucard.!neubutton3.!label"'),
+                           None)
+check("безвредная ошибка — без окна", dialogs, [])
+window._on_unhandled_error(ValueError, ValueError("настоящая проблема"), None)
+check("настоящая ошибка показана", len(dialogs), 1)
+check("ошибки пишутся в лог",
+      os.path.exists(os.path.join(TMP, "errors.log")), True)
 
 # удаление строки и очистка
 window.remove_row(window.rows[0])
