@@ -7,6 +7,8 @@ venv/
 build/
 dist/
 *.spec
+пакет/
+Накладные.zip
 
 # файлы, которые создаёт сама программа
 settings.json

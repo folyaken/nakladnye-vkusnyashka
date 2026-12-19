@@ -1,0 +1,312 @@
+# -*- coding: utf-8 -*-
+"""
+Прогон всей логики App/OrderRow/HistoryWindow с подменой customtkinter на заглушки:
+сборка окна, пересчёты, проверки ввода, накладная с весом, история, покупатели,
+первый запуск без файлов (как у мамы после скачивания .exe).
+Запуск: python tests/test_app_flow.py
+"""
+import importlib.util
+import os
+import shutil
+import sys
+import tempfile
+import types
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TMP = Path(tempfile.mkdtemp(prefix="nakladnye_flow_"))
+
+# --------------------------------------------------------------- заглушки
+class FakeVar:
+    def __init__(self, master=None, value=""):
+        self._value = value
+        self._traces = []
+
+    def get(self):
+        return self._value
+
+    def set(self, value):
+        self._value = value
+        for callback in list(self._traces):
+            callback("name", "", "write")
+
+    def trace_add(self, _mode, callback):
+        self._traces.append(callback)
+
+
+class FakeWidget:
+    def __init__(self, master=None, **kwargs):
+        self.master = master
+        self.kwargs = dict(kwargs)
+        self.destroyed = False
+        self.variable = kwargs.get("variable") or kwargs.get("textvariable")
+
+    def grid(self, **kwargs):
+        self.grid_info_ = kwargs
+
+    def pack(self, **kwargs):
+        pass
+
+    def place(self, **kwargs):
+        pass
+
+    def configure(self, **kwargs):
+        self.kwargs.update(kwargs)
+
+    def cget(self, name):
+        return self.kwargs.get(name)
+
+    def destroy(self):
+        self.destroyed = True
+
+    def bind(self, *a, **k):
+        pass
+
+    def focus_set(self):
+        pass
+
+    def focus_force(self):
+        pass
+
+    def lift(self):
+        pass
+
+    def grid_columnconfigure(self, *a, **k):
+        pass
+
+    def grid_rowconfigure(self, *a, **k):
+        pass
+
+    def update_idletasks(self):
+        pass
+
+    def winfo_rootx(self):
+        return 0
+
+    def winfo_rooty(self):
+        return 0
+
+    def winfo_width(self):
+        return 400
+
+    def winfo_height(self):
+        return 300
+
+    def title(self, *a):
+        pass
+
+    def geometry(self, *a):
+        pass
+
+    def minsize(self, *a):
+        pass
+
+    def resizable(self, *a):
+        pass
+
+    def transient(self, *a):
+        pass
+
+    def protocol(self, *a):
+        pass
+
+    def iconbitmap(self, *a):
+        pass
+
+    def grab_set(self):
+        pass
+
+    def grab_release(self):
+        pass
+
+    def after(self, _ms, callback=None, *args):
+        return "timer"
+
+    def wait_window(self, *a):
+        pass
+
+    def winfo_screenwidth(self):
+        return 1920
+
+    def winfo_screenheight(self):
+        return 1080
+
+    def mainloop(self):
+        pass
+
+    def set(self, value):
+        if self.variable is not None:
+            self.variable.set(value)
+
+    def get(self):
+        return self.variable.get() if self.variable is not None else ""
+
+
+stub = types.ModuleType("customtkinter")
+stub.StringVar = FakeVar
+for cls_name in ("CTk", "CTkToplevel", "CTkFrame", "CTkScrollableFrame", "CTkLabel",
+                 "CTkButton", "CTkEntry", "CTkComboBox", "CTkFont"):
+    setattr(stub, cls_name, type(cls_name, (FakeWidget,), {}))
+stub.set_appearance_mode = lambda *a, **k: None
+stub.set_default_color_theme = lambda *a, **k: None
+sys.modules["customtkinter"] = stub
+
+shutil.copy2(ROOT / "app.py", TMP / "app.py")
+spec = importlib.util.spec_from_file_location("app", TMP / "app.py")
+app = importlib.util.module_from_spec(spec)
+sys.modules["app"] = app
+spec.loader.exec_module(app)
+
+# перехват диалогов и открытия браузера
+dialogs = []
+app.show_message = lambda master, title, message, kind="info": dialogs.append((kind, title))
+app.ask_yes_no = lambda master, title, message: True
+opened = []
+app.open_in_browser = lambda path: opened.append(path) or True
+
+ok = True
+
+
+def check(label, got, expected):
+    global ok
+    good = got == expected
+    ok = ok and good
+    print(("  OK  " if good else " FAIL "), label, "->", repr(got),
+          "" if good else f"(ожидалось {expected!r})")
+
+
+# --------------------------------------------------------------- прогон
+window = app.App()
+check("файлы справочников создались сами",
+      all(os.path.exists(os.path.join(TMP, n))
+          for n in ("products.xlsx", "buyers.xlsx")), True)
+check("старт: одна пустая строка", len(window.rows), 1)
+check("итого при старте", window.total_label.kwargs["text"], "ИТОГО: 0,00 руб.")
+check("вес при старте", window.weight_label.kwargs["text"], "Вес: —")
+check("товары загружены", len(window.products) > 0, True)
+check("покупатели из файла в списке",
+      "ИП Иванов И. И." in window.buyer_box.kwargs["values"], True)
+
+# темы
+check("кнопка темы при старте", window.theme_button.kwargs["text"], "Тёмная тема")
+window.toggle_theme()
+check("тема переключилась", app.load_settings()["theme"], "dark")
+check("текст кнопки сменился", window.theme_button.kwargs["text"], "Светлая тема")
+window.toggle_theme()
+check("тема обратно на светлую", app.load_settings()["theme"], "light")
+
+row = window.rows[0]
+row.product_var.set("Хлеб белый формовой (коробка 20 шт)")
+check("цена подтянулась", row.price, 900.0)
+check("вес упаковки в строке", row.weight_label.kwargs["text"], "12 кг")
+row.qty_var.set("2")
+check("сумма строки", row.total, 1800.0)
+check("вес строки", row.line_weight, 24.0)
+check("итого обновилось", window.total_label.kwargs["text"], "ИТОГО: 1 800,00 руб.")
+check("вес заказа", window.weight_label.kwargs["text"], "Вес: 24 кг")
+
+window.add_row(focus=True)
+check("вторая строка добавилась", len(window.rows), 2)
+window.rows[1].product_var.set("Торт")
+check("поиск по части названия", window.rows[1].price, 5100.0)
+window.rows[1].qty_var.set("1,5")
+check("дробное количество", window.rows[1].total, 7650.0)
+check("вес второй строки", window.rows[1].line_weight, 9.0)
+check("общий вес", window.weight_label.kwargs["text"], "Вес: 33 кг")
+
+# пустой магазин
+dialogs.clear()
+window.create_invoice()
+check("окно про магазин", dialogs[0][1], "Не указан магазин")
+
+# буквы вместо количества
+window.buyer_var.set("Магазин «У дома»")
+window.rows[1].qty_var.set("две штуки")
+check("кривое количество -> 0", window.rows[1].total, 0.0)
+dialogs.clear()
+window.create_invoice()
+check("окно про количество", bool(dialogs) and "количество" in dialogs[0][1], True)
+window.rows[1].qty_var.set("1,5")
+
+# нормальная накладная
+dialogs.clear()
+window.create_invoice()
+check("ошибок нет", dialogs, [])
+check("браузер открыт", len(opened), 1)
+folder = app.history_folder()
+files = sorted(os.listdir(folder))
+check("html + json сохранены",
+      (sum(f.endswith(".html") for f in files), sum(f.endswith(".json") for f in files)),
+      (1, 1))
+html_text = open(os.path.join(folder, [f for f in files if f.endswith(".html")][0]),
+                 encoding="utf-8").read()
+check("колонка «Вес» в накладной", "<th>Вес, кг</th>" in html_text, True)
+check("общий вес в накладной", "33 кг" in html_text.replace("\xa0", " "), True)
+check("итого в накладной", "9 450,00".replace(" ", "\xa0") in html_text, True)
+check("формат пол-А4", "линия отреза" in html_text, True)
+
+record = app.load_history()[0]
+check("история записана", (record["number"], record["buyer"], record["total_weight"]),
+      (1, "Магазин «У дома»", 33.0))
+
+# добавление покупателя
+app.ask_text = lambda *a, **k: "ИП Новый Н. Н."
+dialogs.clear()
+window.add_buyer()
+check("покупатель в настройках", app.load_settings()["added_buyers"], ["ИП Новый Н. Н."])
+check("покупатель в автодополнении",
+      "ИП Новый Н. Н." in window.buyer_box.kwargs["values"], True)
+check("подставлен в поле", window.buyer_var.get(), "ИП Новый Н. Н.")
+
+# вторая накладная — нумерация растёт
+window.buyer_var.set("ИП Новый Н. Н.")
+window.create_invoice()
+check("номер 2", app.load_settings()["last_number"], 2)
+check("в истории две", len(app.load_history()), 2)
+
+# окно истории
+history_win = app.HistoryWindow(window)
+check("история: все записи на экране", len(history_win._items) > 2, True)
+history_win.search_var.set("У дома")
+check("поиск фильтрует", len(history_win._items) > 0, True)
+history_win.search_var.set("")
+
+# печать из истории: временная копия с автопечатью
+opened.clear()
+history_win._open(app.load_history()[0], auto_print=True)
+check("копия отправлена в браузер", len(opened), 1)
+check("имя копии", "печать_накладная" in os.path.basename(opened[0]), True)
+check("в копии автопечать",
+      "window.print(); }, 400)" in open(opened[0], encoding="utf-8").read(), True)
+
+# открытие из истории: обычный HTML
+opened.clear()
+history_win._open(app.load_history()[1], auto_print=False)
+check("обычный HTML открыт", len(opened) == 1 and opened[0].endswith(".html"), True)
+
+# удаление строки и очистка
+window.remove_row(window.rows[0])
+check("осталась одна строка", (len(window.rows), window.rows[0].number_label.kwargs["text"]),
+      (1, "1"))
+window.clear_order()
+check("после очистки пусто",
+      (len(window.rows), window.rows[0].is_empty(), window.buyer_var.get()),
+      (1, True, ""))
+
+# ------------------------------------------------- первый запуск «с нуля»
+for name in ("products.xlsx", "buyers.xlsx", "settings.json"):
+    path = os.path.join(TMP, name)
+    if os.path.exists(path):
+        os.remove(path)
+fresh = app.App()
+check("справочники пересоздались",
+      all(os.path.exists(os.path.join(TMP, n))
+          for n in ("products.xlsx", "buyers.xlsx")), True)
+check("маме показано сообщение", fresh.startup_message is not None, True)
+check("программа готова к работе", len(fresh.rows) == 1 and len(fresh.products) > 0, True)
+
+shutil.rmtree(TMP, ignore_errors=True)
+
+print()
+print("ИТОГ:", "всё хорошо" if ok else "ЕСТЬ ОШИБКИ")
+sys.exit(0 if ok else 1)

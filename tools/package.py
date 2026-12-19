@@ -1,0 +1,82 @@
+# -*- coding: utf-8 -*-
+"""
+Собирает пакет для мамы: Накладные.zip (программа + справочники + памятка).
+
+Запускается после сборки .exe:
+    python tools/package.py          — собрать пакет
+    python tools/package.py --check  — проверить, что пакет полный
+"""
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "dist"
+STAGE = ROOT / "пакет"
+OUT_ZIP = ROOT / "Накладные.zip"
+
+EXE_NAMES = ("Накладные.exe", "Накладные")   # windows / linux (для проверки)
+REQUIRED = ("products.xlsx", "buyers.xlsx", "ПАМЯТКА.txt")
+
+
+def build() -> int:
+    exe = next((DIST / name for name in EXE_NAMES if (DIST / name).exists()), None)
+    if exe is None:
+        print("Не найден .exe в папке dist — сначала соберите программу.", file=sys.stderr)
+        return 1
+
+    if STAGE.exists():
+        shutil.rmtree(STAGE)
+    STAGE.mkdir()
+    shutil.copy2(exe, STAGE / exe.name)
+
+    for name in REQUIRED:
+        src = ROOT / name
+        if src.exists():
+            shutil.copy2(src, STAGE / name)
+        else:
+            print(f"ПРЕДУПРЕЖДЕНИЕ: не найден {name}", file=sys.stderr)
+
+    if OUT_ZIP.exists():
+        OUT_ZIP.unlink()
+    with zipfile.ZipFile(OUT_ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(STAGE.iterdir()):
+            archive.write(path, arcname=path.name)
+
+    print(f"Пакет готов: {OUT_ZIP.name}")
+    for path in sorted(STAGE.iterdir()):
+        print(f"  {path.name} — {path.stat().st_size // 1024} КБ")
+    return 0
+
+
+def check() -> int:
+    """Проверяет, что в архиве есть всё, что нужно маме."""
+    if not OUT_ZIP.exists():
+        print("Нет архива Накладные.zip", file=sys.stderr)
+        return 1
+
+    with zipfile.ZipFile(OUT_ZIP) as archive:
+        names = archive.namelist()
+
+    problems = []
+    if not any(name.startswith("Накладные") for name in names):
+        problems.append("в архиве нет программы Накладные.exe")
+    for name in REQUIRED:
+        if name not in names:
+            problems.append(f"в архиве нет файла {name}")
+
+    if problems:
+        for problem in problems:
+            print("ПРОБЛЕМА:", problem, file=sys.stderr)
+        print("Содержимое архива:", names, file=sys.stderr)
+        return 1
+
+    print("Пакет полный, всё на месте:")
+    for name in names:
+        print("  ", name)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(check() if "--check" in sys.argv else build())

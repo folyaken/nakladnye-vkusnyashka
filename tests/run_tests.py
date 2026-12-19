@@ -1,0 +1,18 @@
+# -*- coding: utf-8 -*-
+"""Запускает все тесты подряд: python tests/run_tests.py"""
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TESTS = ("test_logic.py", "test_app_flow.py")
+
+failed = 0
+for name in TESTS:
+    print(f"\n{'=' * 20} {name} {'=' * 20}")
+    result = subprocess.call([sys.executable, str(HERE / name)])
+    failed += 1 if result else 0
+
+print()
+print("ВСЕ ТЕСТЫ:", "пройдены" if failed == 0 else f"ЕСТЬ ОШИБКИ ({failed})")
+sys.exit(1 if failed else 0)

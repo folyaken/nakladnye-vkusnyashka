@@ -1,0 +1,57 @@
+name: Сборка .exe
+
+# Собирает готовую программу для мамы на чистом Windows.
+# Запуск: вручную (кнопка Run workflow) или по тегу v* — тогда ещё и релиз.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Установка зависимостей
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Тесты
+        run: python tests/run_tests.py
+
+      - name: Сборка Накладные.exe
+        run: python -m PyInstaller --onefile --noconsole --clean --collect-all customtkinter --name "Накладные" app.py
+
+      - name: Сборка пакета для мамы
+        run: python tools/package.py
+
+      - name: Проверка пакета
+        run: python tools/package.py --check
+
+      - name: Сохранить пакет (для скачивания во вкладке Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Накладные
+          path: Накладные.zip
+
+      - name: Опубликовать релиз
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create ${{ github.ref_name }} Накладные.zip
+          --title "Накладные ${{ github.ref_name }}"
+          --notes "Готовая программа для выписывания накладных.
+          Скачайте Накладные.zip, распакуйте в папку на рабочем столе
+          и запустите Накладные.exe двойным кликом. Полная инструкция — в файле ПАМЯТКА.txt."
