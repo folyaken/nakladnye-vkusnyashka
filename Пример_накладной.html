@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Накладная № 1 от 27.11.2026</title>
+<title>Накладная № 1 от 19.12.2026</title>
 <style>
   @page { size: A4; margin: 14mm 12mm; }
   * { box-sizing: border-box; }
@@ -54,6 +54,7 @@
   table.goods th { background: #ececec; text-align: center; font-weight: bold; }
   table.goods td.num { text-align: center; width: 36px; }
   table.goods td.qty { text-align: center; width: 90px; white-space: nowrap; }
+  table.goods td.weight { text-align: right; width: 95px; white-space: nowrap; }
   table.goods td.price, table.goods td.sum { text-align: right; width: 110px; white-space: nowrap; }
   table.goods tr.total td { border: none; padding-top: 10px; font-size: 14pt; }
   table.goods tr.total td.label { text-align: right; font-weight: bold; }
@@ -76,7 +77,7 @@
 
   <div class="sheet">
     <h1>Накладная № 1</h1>
-    <div class="subtitle">от «27» ноября 2026 г.</div>
+    <div class="subtitle">от «19» декабря 2026 г.</div>
 
     <table class="parties">
       <tr>
@@ -89,7 +90,7 @@
       </tr>
       <tr>
         <td class="key">Дата:</td>
-        <td class="value">27.11.2026</td>
+        <td class="value">19.12.2026</td>
       </tr>
     </table>
 
@@ -99,28 +100,33 @@
           <th>№</th>
           <th>Товар</th>
           <th>Кол-во</th>
+          <th>Вес, кг</th>
           <th>Цена, руб.</th>
           <th>Сумма, руб.</th>
         </tr>
       </thead>
       <tbody>
-        <tr><td class="num">1</td><td class="name">Хлеб белый формовой, 600 г</td><td class="qty">20</td><td class="price">45,00</td><td class="sum">900,00</td></tr>
-        <tr><td class="num">2</td><td class="name">Батон нарезной, 400 г</td><td class="qty">15</td><td class="price">38,00</td><td class="sum">570,00</td></tr>
-        <tr><td class="num">3</td><td class="name">Булочка с маком, 80 г</td><td class="qty">30</td><td class="price">22,00</td><td class="sum">660,00</td></tr>
-        <tr><td class="num">4</td><td class="name">Торт «Медовик», 1 кг</td><td class="qty">1,5</td><td class="price">850,00</td><td class="sum">1 275,00</td></tr>
-        <tr><td class="num">5</td><td class="name">Сочник с творогом, 110 г</td><td class="qty">12</td><td class="price">42,00</td><td class="sum">504,00</td></tr>
+        <tr><td class="num">1</td><td class="name">Хлеб белый формовой (коробка 20 шт)</td><td class="qty">2</td><td class="weight">24 кг</td><td class="price">900,00</td><td class="sum">1 800,00</td></tr>
+        <tr><td class="num">2</td><td class="name">Булочка с маком (коробка 60 шт)</td><td class="qty">3</td><td class="weight">14,4 кг</td><td class="price">1 320,00</td><td class="sum">3 960,00</td></tr>
+        <tr><td class="num">3</td><td class="name">Торт «Медовик» (коробка 6 шт)</td><td class="qty">1,5</td><td class="weight">9 кг</td><td class="price">5 100,00</td><td class="sum">7 650,00</td></tr>
+        <tr><td class="num">4</td><td class="name">Сочник с творогом (коробка 40 шт)</td><td class="qty">4</td><td class="weight">17,6 кг</td><td class="price">1 680,00</td><td class="sum">6 720,00</td></tr>
       </tbody>
       <tfoot>
         <tr class="total">
-          <td colspan="4" class="label">ИТОГО:</td>
-          <td class="value">3 909,00</td>
+          <td colspan="5" class="label">ИТОГО:</td>
+          <td class="value">20 130,00</td>
+        </tr>
+        <tr class="total">
+          <td colspan="3" class="label">Общий вес:</td>
+          <td class="value">65 кг</td>
+          <td colspan="2"></td>
         </tr>
       </tfoot>
     </table>
 
     <div class="summary">
-      Всего наименований 5, на сумму 3 909,00 руб.<br>
-      <b>Три тысячи девятьсот девять рублей 00 копеек</b>
+      Всего наименований 4, на сумму 20 130,00 руб.<br>
+      <b>Двадцать тысяч сто тридцать рублей 00 копеек</b>
     </div>
 
     <table class="signatures">

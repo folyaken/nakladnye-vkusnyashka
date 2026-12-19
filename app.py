@@ -3,15 +3,19 @@
 Накладные «Вкусняшка» — простая программа для приёма заказов по телефону.
 
 Что делает:
-  1. При запуске ОДИН РАЗ читает справочник товаров products.xlsx в память.
-  2. Оператор вводит название магазина и добавляет строки заказа
+  1. При запуске ОДИН РАЗ читает справочник товаров products.xlsx
+     (товар, цена, вес упаковки) и справочник покупателей buyers.xlsx в память.
+  2. Оператор вводит магазин (с автодополнением) и добавляет строки заказа
      (товар выбирается из списка, цена подставляется автоматически).
   3. По кнопке «Сформировать накладную» создаётся HTML-файл и сразу
      открывается в браузере — остаётся нажать Ctrl+P и распечатать.
+  4. Каждая накладная сохраняется в историю по дням — в любое время
+     её можно найти в разделе «История» и распечатать заново.
 
 Сборка в .exe (Windows):
     pyinstaller --onefile --noconsole --name "Накладные" app.py
-Файл products.xlsx должен лежать РЯДОМ с .exe (внутрь он не упаковывается).
+Файлы products.xlsx и buyers.xlsx должны лежать РЯДОМ с .exe
+(внутрь они не упаковываются — цены можно менять без пересборки).
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import webbrowser
 from dataclasses import dataclass
 from datetime import datetime
@@ -39,8 +44,9 @@ APP_TITLE = "Накладные «Вкусняшка»"
 SUPPLIER_NAME = 'ИП Калоян Лена Вараздатовна Ватцап "Вкусняшка"'
 
 PRODUCTS_FILE = "products.xlsx"        # справочник товаров (рядом с .exe)
-SETTINGS_FILE = "settings.json"        # номер накладной + список магазинов
-INVOICES_DIR = "Накладные"             # куда складывать готовые накладные
+BUYERS_FILE = "buyers.xlsx"            # справочник покупателей (рядом с .exe)
+SETTINGS_FILE = "settings.json"        # номер накладной + добавленные покупатели
+INVOICES_DIR = "Накладные"             # куда складывать готовые накладные (история)
 
 # --------------------------------------------------------------------------
 # ОФОРМЛЕНИЕ (светлая тема, крупные шрифты)
@@ -69,7 +75,7 @@ COLOR_GREY_HOVER = "#C7D1DD"
 COLOR_BORDER = "#C9D4E0"
 
 # ширина колонок таблицы заказа (в пикселях)
-W_NUM, W_QTY, W_PRICE, W_SUM, W_DEL = 46, 110, 120, 150, 48
+W_NUM, W_QTY, W_WEIGHT, W_PRICE, W_SUM, W_DEL = 46, 105, 115, 110, 145, 48
 
 NBSP = " "
 
@@ -127,6 +133,14 @@ def format_qty(value: float) -> str:
     if abs(value - round(value)) < 1e-9:
         return str(int(round(value)))
     return f"{value:.3f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def format_weight(value: Optional[float], suffix: bool = False) -> str:
+    """0.625 -> '0,625', 12.5 -> '12,5' (при suffix=True — с ' кг')"""
+    if value is None:
+        return "—"
+    text = f"{value:.3f}".rstrip("0").rstrip(".").replace(".", ",")
+    return f"{text} кг" if suffix else text
 
 
 def parse_number(text) -> Optional[float]:
@@ -231,24 +245,33 @@ def money_in_words(amount: float) -> str:
 class Product:
     name: str
     price: float
+    weight: float = 0.0     # вес одной упаковки, кг (0 — не указан)
 
 
+# примеры для файла-заглушки: (товар, цена за упаковку, вес упаковки в кг)
 SAMPLE_PRODUCTS = [
-    ("Хлеб белый формовой, 600 г", 45.00),
-    ("Хлеб ржаной «Дарницкий», 700 г", 52.50),
-    ("Батон нарезной, 400 г", 38.00),
-    ("Булочка с маком, 80 г", 22.00),
-    ("Булочка с корицей, 90 г", 25.00),
-    ("Слойка с яблоком, 100 г", 35.00),
-    ("Пирожок с картошкой, 90 г", 30.00),
-    ("Пирожок с капустой, 90 г", 30.00),
-    ("Сочник с творогом, 110 г", 42.00),
-    ("Кекс творожный, 150 г", 65.00),
-    ("Печенье овсяное, 1 кг", 290.00),
-    ("Рулет маковый, 400 г", 160.00),
-    ("Торт «Медовик», 1 кг", 850.00),
-    ("Пицца домашняя, 500 г", 230.00),
-    ("Лаваш тонкий, 200 г", 40.00),
+    ("Хлеб белый формовой (коробка 20 шт)", 900.00, 12.0),
+    ("Хлеб ржаной «Дарницкий» (коробка 12 шт)", 630.00, 8.4),
+    ("Батон нарезной (коробка 24 шт)", 912.00, 9.6),
+    ("Булочка с маком (коробка 60 шт)", 1320.00, 4.8),
+    ("Булочка с корицей (коробка 60 шт)", 1500.00, 5.4),
+    ("Слойка с яблоком (коробка 40 шт)", 1400.00, 4.0),
+    ("Пирожок с картошкой (коробка 50 шт)", 1500.00, 4.5),
+    ("Пирожок с капустой (коробка 50 шт)", 1500.00, 4.5),
+    ("Сочник с творогом (коробка 40 шт)", 1680.00, 4.4),
+    ("Кекс творожный (коробка 24 шт)", 1560.00, 3.6),
+    ("Печенье овсяное (коробка 10 пачек)", 1450.00, 5.0),
+    ("Рулет маковый (коробка 12 шт)", 1920.00, 4.8),
+    ("Торт «Медовик» (коробка 6 шт)", 5100.00, 6.0),
+    ("Пицца домашняя (коробка 10 шт)", 2300.00, 5.0),
+    ("Лаваш тонкий (коробка 30 шт)", 1200.00, 6.0),
+]
+
+# примеры для файла покупателей
+SAMPLE_BUYERS = [
+    "ИП Иванов И. И.",
+    "Магазин «Ромашка», ул. Ленина, 14",
+    "Магазин «У дома»",
 ]
 
 
@@ -257,25 +280,41 @@ def create_products_template(path: str) -> None:
     wb = Workbook()
     ws = wb.active
     ws.title = "Товары"
-    ws.append(["Товар", "Цена"])
-    for name, price in SAMPLE_PRODUCTS:
-        ws.append([name, price])
+    ws.append(["Товар", "Цена", "Вес, кг"])
+    for name, price, weight in SAMPLE_PRODUCTS:
+        ws.append([name, price, weight])
     ws.column_dimensions["A"].width = 42
     ws.column_dimensions["B"].width = 12
-    ws["A1"].font = Font(bold=True)
-    ws["B1"].font = Font(bold=True)
+    ws.column_dimensions["C"].width = 12
+    for column in ("A1", "B1", "C1"):
+        ws[column].font = Font(bold=True)
     wb.save(path)
     wb.close()
 
 
-def _detect_columns(header_row) -> Tuple[int, int, bool]:
+def create_buyers_template(path: str) -> None:
+    """Создаёт buyers.xlsx с примерами покупателей, если файла ещё нет."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Покупатели"
+    ws.append(["Покупатель"])
+    for name in SAMPLE_BUYERS:
+        ws.append([name])
+    ws.column_dimensions["A"].width = 46
+    ws["A1"].font = Font(bold=True)
+    wb.save(path)
+    wb.close()
+
+
+def _detect_columns(header_row) -> Tuple[int, int, Optional[int], bool]:
     """
-    Ищет колонки «Товар» и «Цена» по заголовку.
-    Возвращает (индекс товара, индекс цены, является ли первая строка заголовком).
+    Ищет колонки «Товар», «Цена» и «Вес» по заголовку.
+    Возвращает (товар, цена, вес или None, является ли первая строка заголовком).
     """
     name_keys = ("товар", "наименование", "название", "продукция", "product", "name")
-    price_keys = ("цена", "стоимость", "price", "цена, руб")
-    name_col = price_col = None
+    price_keys = ("цена", "стоимость", "price")
+    weight_keys = ("вес", "масса", "weight")
+    name_col = price_col = weight_col = None
     for index, value in enumerate(header_row or []):
         text = str(value).strip().lower() if value is not None else ""
         if not text:
@@ -284,10 +323,12 @@ def _detect_columns(header_row) -> Tuple[int, int, bool]:
             name_col = index
         elif price_col is None and any(key in text for key in price_keys):
             price_col = index
+        elif weight_col is None and any(key in text for key in weight_keys):
+            weight_col = index
     if name_col is not None and price_col is not None:
-        return name_col, price_col, True
-    # заголовка нет — считаем, что это первые две колонки с данными
-    return 0, 1, False
+        return name_col, price_col, weight_col, True
+    # заголовка нет — считаем, что это первые колонки с данными
+    return 0, 1, None, False
 
 
 def load_products(path: str) -> List[Product]:
@@ -299,7 +340,7 @@ def load_products(path: str) -> List[Product]:
         first_row = next(rows, None)
         if first_row is None:
             return []
-        name_col, price_col, has_header = _detect_columns(first_row)
+        name_col, price_col, weight_col, has_header = _detect_columns(first_row)
         data_rows = rows if has_header else [first_row, *rows]
 
         products: List[Product] = []
@@ -314,12 +355,58 @@ def load_products(path: str) -> List[Product]:
             price = parse_number(row[price_col])
             if price is None or price < 0:
                 price = 0.0
+            weight = 0.0
+            if weight_col is not None and len(row) > weight_col:
+                parsed_weight = parse_number(row[weight_col])
+                if parsed_weight is not None and parsed_weight > 0:
+                    weight = float(parsed_weight)
             key = name.lower()
             if key in seen:
                 continue
             seen.add(key)
-            products.append(Product(name=name, price=round(float(price), 2)))
+            products.append(Product(name=name, price=round(float(price), 2),
+                                    weight=round(weight, 3)))
         return products
+    finally:
+        workbook.close()
+
+
+def load_buyers(path: str) -> List[str]:
+    """Читает справочник покупателей из Excel (первый подходящий столбец)."""
+    workbook = load_workbook(path, read_only=True, data_only=True)
+    try:
+        sheet = workbook.active
+        rows = sheet.iter_rows(values_only=True)
+        first_row = next(rows, None)
+        if first_row is None:
+            return []
+
+        keys = ("покупатель", "магазин", "контрагент", "покуп", "buyer", "name", "ип")
+        name_col = None
+        for index, value in enumerate(first_row or []):
+            text = str(value).strip().lower() if value is not None else ""
+            if text and any(key in text for key in keys):
+                name_col = index
+                break
+        data_rows = rows if name_col is not None else [first_row, *rows]
+        if name_col is None:
+            name_col = 0
+
+        buyers: List[str] = []
+        seen = set()
+        for row in data_rows:
+            if row is None or len(row) <= name_col:
+                continue
+            raw_name = row[name_col]
+            if raw_name is None or not str(raw_name).strip():
+                continue
+            name = " ".join(str(raw_name).split())
+            key = name.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            buyers.append(name)
+        return buyers
     finally:
         workbook.close()
 
@@ -353,6 +440,8 @@ def save_settings(data: dict) -> None:
 
 MONTHS_RU = ("января", "февраля", "марта", "апреля", "мая", "июня",
              "июля", "августа", "сентября", "октября", "ноября", "декабря")
+WEEKDAYS_RU = ("понедельник", "вторник", "среда", "четверг",
+               "пятница", "суббота", "воскресенье")
 
 INVOICE_CSS = """
   @page { size: A4; margin: 14mm 12mm; }
@@ -405,6 +494,7 @@ INVOICE_CSS = """
   table.goods th { background: #ececec; text-align: center; font-weight: bold; }
   table.goods td.num { text-align: center; width: 36px; }
   table.goods td.qty { text-align: center; width: 90px; white-space: nowrap; }
+  table.goods td.weight { text-align: right; width: 95px; white-space: nowrap; }
   table.goods td.price, table.goods td.sum { text-align: right; width: 110px; white-space: nowrap; }
   table.goods tr.total td { border: none; padding-top: 10px; font-size: 14pt; }
   table.goods tr.total td.label { text-align: right; font-weight: bold; }
@@ -421,23 +511,51 @@ INVOICE_CSS = """
 
 
 def build_invoice_html(number: int, date: datetime, buyer: str,
-                       lines: List[dict], total: float) -> str:
-    """Собирает HTML накладной. lines = [{'name','qty','price','sum'}, ...]"""
+                       lines: List[dict], total: float,
+                       total_weight: Optional[float] = None,
+                       auto_print: bool = False) -> str:
+    """
+    Собирает HTML накладной.
+    lines = [{'name','qty','price','sum','weight'}, ...] — weight: вес строки, кг.
+    total_weight = общий вес заказа (None — колонку «Вес» не показываем).
+    auto_print=True — окно печати откроется сразу с файлом.
+    """
     date_short = date.strftime("%d.%m.%Y")
     date_long = f"«{date.day:02d}» {MONTHS_RU[date.month - 1]} {date.year} г."
+    has_weight = total_weight is not None
 
     rows_html = []
     for index, line in enumerate(lines, start=1):
+        weight_cell = ""
+        if has_weight:
+            weight_cell = (f'<td class="weight">{format_weight(line.get("weight"), suffix=True)}</td>')
         rows_html.append(
             "<tr>"
             f'<td class="num">{index}</td>'
             f'<td class="name">{escape(line["name"])}</td>'
             f'<td class="qty">{format_qty(line["qty"])}</td>'
+            f"{weight_cell}"
             f'<td class="price">{format_money(line["price"], nbsp=True)}</td>'
             f'<td class="sum">{format_money(line["sum"], nbsp=True)}</td>'
             "</tr>"
         )
     rows = "\n        ".join(rows_html)
+
+    weight_header = "<th>Вес, кг</th>" if has_weight else ""
+    weight_total = ""
+    if has_weight:
+        weight_total = (
+            "\n        <tr class=\"total\">"
+            "\n          <td colspan=\"3\" class=\"label\">Общий вес:</td>"
+            f"\n          <td class=\"value\">{format_weight(total_weight, suffix=True)}</td>"
+            "\n          <td colspan=\"2\"></td>"
+            "\n        </tr>"
+        )
+    total_cols = 5 if has_weight else 4
+    print_script = ""
+    if auto_print:
+        print_script = ("\n<script>window.onload = function () {"
+                        " setTimeout(function () { window.print(); }, 400); };</script>")
 
     return f"""<!DOCTYPE html>
 <html lang="ru">
@@ -477,6 +595,7 @@ def build_invoice_html(number: int, date: datetime, buyer: str,
           <th>№</th>
           <th>Товар</th>
           <th>Кол-во</th>
+          {weight_header}
           <th>Цена, руб.</th>
           <th>Сумма, руб.</th>
         </tr>
@@ -486,9 +605,9 @@ def build_invoice_html(number: int, date: datetime, buyer: str,
       </tbody>
       <tfoot>
         <tr class="total">
-          <td colspan="4" class="label">ИТОГО:</td>
+          <td colspan="{total_cols}" class="label">ИТОГО:</td>
           <td class="value">{format_money(total, nbsp=True)}</td>
-        </tr>
+        </tr>{weight_total}
       </tfoot>
     </table>
 
@@ -505,7 +624,7 @@ def build_invoice_html(number: int, date: datetime, buyer: str,
     </table>
   </div>
 </body>
-</html>
+</html>{print_script}
 """
 
 
@@ -514,6 +633,107 @@ def safe_filename(text: str) -> str:
     cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", text).strip(" .")
     cleaned = re.sub(r"\s+", "_", cleaned)
     return cleaned[:60] or "Покупатель"
+
+
+def open_in_browser(file_path: str) -> bool:
+    """Открывает файл в браузере по умолчанию (.html — по ассоциации)."""
+    # на Windows самый надёжный способ — отдать файл системе
+    if sys.platform.startswith("win"):
+        try:
+            os.startfile(file_path)  # type: ignore[attr-defined]
+            return True
+        except Exception:
+            pass
+    try:
+        return bool(webbrowser.open(Path(file_path).resolve().as_uri()))
+    except Exception:
+        return False
+
+
+# --------------------------------------------------------------------------
+# ИСТОРИЯ НАКЛАДНЫХ (файлы лежат в папке «Накладные»)
+# --------------------------------------------------------------------------
+
+def history_folder() -> str:
+    return os.path.join(app_folder(), INVOICES_DIR)
+
+
+def save_invoice_record(html_path: str, record: dict) -> None:
+    """Сохраняет данные накладной рядом с HTML-файлом — для истории по дням."""
+    try:
+        json_path = os.path.splitext(html_path)[0] + ".json"
+        with open(json_path, "w", encoding="utf-8") as handle:
+            json.dump(record, handle, ensure_ascii=False, indent=2)
+    except Exception:
+        pass  # история не должна мешать печати
+
+
+def load_history() -> List[dict]:
+    """Все накладные из папки, новые сверху. Битые файлы просто пропускаются."""
+    folder = history_folder()
+    records: List[dict] = []
+    if not os.path.isdir(folder):
+        return records
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(folder, name), "r", encoding="utf-8") as handle:
+                record = json.load(handle)
+            if isinstance(record, dict) and record.get("number"):
+                record["_json"] = name
+                records.append(record)
+        except Exception:
+            continue
+    records.sort(key=lambda r: (str(r.get("created", "")), int(r.get("number", 0) or 0)),
+                 reverse=True)
+    return records
+
+
+def record_html_path(record: dict) -> str:
+    """
+    Путь к HTML накладной из истории.
+    Если файл потерялся — восстанавливает его из сохранённых данных.
+    """
+    folder = history_folder()
+    name = str(record.get("html") or f"Накладная_{record.get('number', 0)}.html")
+    path = os.path.join(folder, name)
+    if not os.path.exists(path):
+        created = _record_date(record)
+        html = build_invoice_html(int(record.get("number", 0) or 0), created,
+                                  str(record.get("buyer", "")),
+                                  record.get("lines", []) or [],
+                                  float(record.get("total", 0) or 0),
+                                  record.get("total_weight"))
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(html)
+    return path
+
+
+def record_print_copy(record: dict) -> Optional[str]:
+    """Копия накладной во временной папке: браузер сразу вызовет окно печати."""
+    try:
+        html = build_invoice_html(int(record.get("number", 0) or 0),
+                                  _record_date(record),
+                                  str(record.get("buyer", "")),
+                                  record.get("lines", []) or [],
+                                  float(record.get("total", 0) or 0),
+                                  record.get("total_weight"),
+                                  auto_print=True)
+        path = os.path.join(tempfile.gettempdir(),
+                            f"печать_накладная_{record.get('number', 0)}.html")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(html)
+        return path
+    except Exception:
+        return None
+
+
+def _record_date(record: dict) -> datetime:
+    try:
+        return datetime.fromisoformat(str(record.get("created", "")))
+    except Exception:
+        return datetime.now()
 
 
 # --------------------------------------------------------------------------
@@ -618,6 +838,86 @@ def ask_yes_no(master, title: str, message: str) -> bool:
     return bool(dialog.result)
 
 
+class InputDialog(ctk.CTkToplevel):
+    """Окно с полем ввода: крупное, с кнопками «Добавить» и «Отмена»."""
+
+    def __init__(self, master, title: str, message: str, placeholder: str = ""):
+        super().__init__(master, fg_color=COLOR_CARD)
+        self.value: Optional[str] = None
+
+        self.title(title)
+        self.resizable(False, False)
+        self.transient(master)
+        self.protocol("WM_DELETE_WINDOW", self._on_cancel)
+
+        body = ctk.CTkFrame(self, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=28, pady=(26, 10))
+        ctk.CTkLabel(body, text=title, font=font(19, True), text_color=COLOR_TEXT,
+                     justify="left", anchor="w").pack(fill="x")
+        ctk.CTkLabel(body, text=message, font=font(16), text_color=COLOR_TEXT,
+                     justify="left", anchor="w", wraplength=460).pack(fill="x", pady=(8, 14))
+
+        self.entry = ctk.CTkEntry(body, font=font(17), height=48, corner_radius=10,
+                                  border_color=COLOR_BORDER, border_width=1,
+                                  placeholder_text=placeholder)
+        self.entry.pack(fill="x")
+
+        buttons = ctk.CTkFrame(self, fg_color="transparent")
+        buttons.pack(fill="x", padx=28, pady=(6, 22))
+        ctk.CTkButton(buttons, text="Отмена", width=150, height=46, font=font(17, True),
+                      corner_radius=10, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
+                      text_color=COLOR_TEXT, command=self._on_cancel).pack(side="right")
+        ctk.CTkButton(buttons, text="Добавить", width=170, height=46, font=font(17, True),
+                      corner_radius=10, fg_color=COLOR_GREEN, hover_color=COLOR_GREEN_HOVER,
+                      command=self._on_ok).pack(side="right", padx=(0, 12))
+
+        self.bind("<Return>", lambda _event: self._on_ok())
+        self.bind("<Escape>", lambda _event: self._on_cancel())
+
+        self.update_idletasks()
+        self._center_on(master)
+        self.after(50, self._make_modal)
+
+    def _make_modal(self) -> None:
+        try:
+            self.grab_set()
+            self.lift()
+            self.entry.focus_force()
+        except Exception:
+            pass
+
+    def _center_on(self, master) -> None:
+        try:
+            width, height = self.winfo_width(), self.winfo_height()
+            x = master.winfo_rootx() + (master.winfo_width() - width) // 2
+            y = master.winfo_rooty() + (master.winfo_height() - height) // 3
+            self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        except Exception:
+            pass
+
+    def _on_ok(self) -> None:
+        self.value = " ".join(self.entry.get().split()) or None
+        self._close()
+
+    def _on_cancel(self) -> None:
+        self.value = None
+        self._close()
+
+    def _close(self) -> None:
+        try:
+            self.grab_release()
+        except Exception:
+            pass
+        self.destroy()
+
+
+def ask_text(master, title: str, message: str, placeholder: str = "") -> Optional[str]:
+    """Спрашивает текст (например, название нового покупателя)."""
+    dialog = InputDialog(master, title, message, placeholder=placeholder)
+    master.wait_window(dialog)
+    return dialog.value
+
+
 # --------------------------------------------------------------------------
 # СТРОКА ЗАКАЗА
 # --------------------------------------------------------------------------
@@ -629,6 +929,7 @@ class OrderRow:
         self.app = app
         self.price: Optional[float] = None
         self.total: float = 0.0
+        self.line_weight: Optional[float] = None  # кол-во × вес упаковки, кг
         self._values_cache: List[str] = list(app.product_names)
 
         self.number_label = ctk.CTkLabel(parent, text="1", font=font(16, True),
@@ -649,6 +950,9 @@ class OrderRow:
             height=44, width=W_QTY, corner_radius=8,
             border_color=COLOR_BORDER, border_width=1,
         )
+
+        self.weight_label = ctk.CTkLabel(parent, text="—", font=font(16),
+                                         text_color=COLOR_MUTED, width=W_WEIGHT, anchor="e")
 
         self.price_label = ctk.CTkLabel(parent, text="—", font=font(16),
                                         text_color=COLOR_MUTED, width=W_PRICE, anchor="e")
@@ -674,14 +978,16 @@ class OrderRow:
         self.number_label.grid(row=row, column=0, padx=(10, 4), pady=5)
         self.product_box.grid(row=row, column=1, padx=4, pady=5, sticky="ew")
         self.qty_entry.grid(row=row, column=2, padx=4, pady=5)
-        self.price_label.grid(row=row, column=3, padx=4, pady=5, sticky="e")
-        self.sum_label.grid(row=row, column=4, padx=4, pady=5, sticky="e")
-        self.delete_button.grid(row=row, column=5, padx=(4, 12), pady=5)
+        self.weight_label.grid(row=row, column=3, padx=4, pady=5, sticky="e")
+        self.price_label.grid(row=row, column=4, padx=4, pady=5, sticky="e")
+        self.sum_label.grid(row=row, column=5, padx=4, pady=5, sticky="e")
+        self.delete_button.grid(row=row, column=6, padx=(4, 12), pady=5)
         self.number_label.configure(text=str(index + 1))
 
     def destroy(self) -> None:
         for widget in (self.number_label, self.product_box, self.qty_entry,
-                       self.price_label, self.sum_label, self.delete_button):
+                       self.weight_label, self.price_label, self.sum_label,
+                       self.delete_button):
             widget.destroy()
 
     def remove(self) -> None:
@@ -752,18 +1058,170 @@ class OrderRow:
 
         if product is None:
             self.price = None
+            self.line_weight = None
             self.price_label.configure(text="—", text_color=COLOR_MUTED)
+            self.weight_label.configure(text="—", text_color=COLOR_MUTED)
         else:
             self.price = product.price
             self.price_label.configure(text=format_money(product.price),
                                        text_color=COLOR_TEXT)
+            if product.weight > 0:
+                self.weight_label.configure(text=format_weight(product.weight, suffix=True),
+                                            text_color=COLOR_TEXT)
+            else:
+                self.weight_label.configure(text="—", text_color=COLOR_MUTED)
 
         if product is None or quantity is None:
             self.total = 0.0
+            self.line_weight = None
             self.sum_label.configure(text="—", text_color=COLOR_MUTED)
         else:
             self.total = round(product.price * quantity, 2)
+            self.line_weight = (round(product.weight * quantity, 3)
+                                if product.weight > 0 else None)
             self.sum_label.configure(text=format_money(self.total), text_color=COLOR_TEXT)
+
+
+# --------------------------------------------------------------------------
+# ИСТОРИЯ (окно со списком накладных по дням)
+# --------------------------------------------------------------------------
+
+class HistoryWindow(ctk.CTkToplevel):
+    """Все накладные по дням: найти старую заявку и распечатать её."""
+
+    def __init__(self, master) -> None:
+        super().__init__(master, fg_color=COLOR_BG)
+        self._items: List[object] = []  # виджеты текущего списка (для очистки)
+
+        self.title("История накладных")
+        self.geometry("1000x640")
+        self.minsize(760, 480)
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(1, weight=1)
+
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.grid(row=0, column=0, sticky="ew", padx=18, pady=(16, 8))
+        top.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(top, text="История накладных", font=font(24, True),
+                     text_color=COLOR_TEXT).grid(row=0, column=0, sticky="w")
+
+        self.search_var = ctk.StringVar(master=self, value="")
+        self.search_var.trace_add("write", lambda *_args: self.rebuild())
+        ctk.CTkEntry(top, textvariable=self.search_var, font=font(16), height=44,
+                     corner_radius=10, border_color=COLOR_BORDER, border_width=1,
+                     placeholder_text="Поиск по магазину или номеру"
+                     ).grid(row=0, column=1, sticky="ew", padx=18)
+
+        ctk.CTkButton(top, text="Обновить", width=150, height=44, font=font(15, True),
+                      corner_radius=10, fg_color=COLOR_GREY,
+                      hover_color=COLOR_GREY_HOVER, text_color=COLOR_TEXT,
+                      command=self.rebuild).grid(row=0, column=2)
+
+        self.list_frame = ctk.CTkScrollableFrame(self, fg_color="transparent",
+                                                 corner_radius=12)
+        self.list_frame.grid(row=1, column=0, sticky="nsew", padx=18, pady=(4, 18))
+        self.list_frame.grid_columnconfigure(0, weight=1)
+
+        self.rebuild()
+
+    # --- список ------------------------------------------------------------
+
+    def rebuild(self) -> None:
+        for widget in self._items:
+            widget.destroy()
+        self._items.clear()
+
+        query = self.search_var.get().strip().lower()
+        records = [r for r in load_history() if self._matches(r, query)]
+
+        if not records:
+            self._add(ctk.CTkLabel(
+                self.list_frame,
+                text=("Пока ни одной накладной." if not query
+                      else "Ничего не нашлось. Проверьте написание."),
+                font=font(17), text_color=COLOR_MUTED, anchor="w",
+                height=60)).grid(row=0, column=0, sticky="w", padx=10, pady=20)
+
+        current_day = None
+        day_row = 0
+        for record in records:
+            day_key = str(record.get("created", ""))[:10]
+            if day_key != current_day:
+                current_day = day_key
+                self._add_day_header(record, day_row)
+                day_row += 1
+            self._add_record_row(record, day_row)
+            day_row += 1
+
+    @staticmethod
+    def _matches(record: dict, query: str) -> bool:
+        if not query:
+            return True
+        buyer = str(record.get("buyer", "")).lower()
+        return query in buyer or query in str(record.get("number", ""))
+
+    def _add(self, widget):
+        self._items.append(widget)
+        return widget
+
+    def _add_day_header(self, record: dict, row: int) -> None:
+        date = _record_date(record)
+        title = (f"{date.day} {MONTHS_RU[date.month - 1]} {date.year}, "
+                 f"{WEEKDAYS_RU[date.weekday()]}")
+        self._add(ctk.CTkLabel(self.list_frame, text=title, font=font(18, True),
+                               text_color=COLOR_BLUE, anchor="w",
+                               fg_color=COLOR_HEADER, corner_radius=8,
+                               height=44)).grid(row=row, column=0, sticky="ew",
+                                                padx=6, pady=(14, 6))
+
+    def _add_record_row(self, record: dict, row: int) -> None:
+        date = _record_date(record)
+        number = int(record.get("number", 0) or 0)
+        buyer = str(record.get("buyer", ""))
+        total = float(record.get("total", 0) or 0)
+        weight = record.get("total_weight")
+        weight_text = f"  ·  вес {format_weight(weight, suffix=True)}" if weight else ""
+
+        frame = ctk.CTkFrame(self.list_frame, fg_color=COLOR_CARD, corner_radius=10)
+        self._add(frame).grid(row=row, column=0, sticky="ew", padx=6, pady=3)
+        frame.grid_columnconfigure(0, weight=1)
+
+        info = ctk.CTkFrame(frame, fg_color="transparent")
+        info.grid(row=0, column=0, sticky="ew", padx=16, pady=10)
+        self._add(ctk.CTkLabel(info, text=f"№ {number} — {buyer}", font=font(16, True),
+                               text_color=COLOR_TEXT, anchor="w")).pack(anchor="w")
+        self._add(ctk.CTkLabel(
+            info,
+            text=f"{date.strftime('%H:%M')}  ·  {format_money(total)} руб.{weight_text}",
+            font=font(14), text_color=COLOR_MUTED, anchor="w")).pack(anchor="w", pady=(2, 0))
+
+        self._add(ctk.CTkButton(
+            frame, text="Открыть", width=130, height=44, font=font(15, True),
+            corner_radius=10, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
+            text_color=COLOR_TEXT,
+            command=lambda r=record: self._open(r, auto_print=False)
+        )).grid(row=0, column=1, padx=(4, 8), pady=10)
+
+        self._add(ctk.CTkButton(
+            frame, text="Печать", width=130, height=44, font=font(15, True),
+            corner_radius=10, fg_color=COLOR_GREEN, hover_color=COLOR_GREEN_HOVER,
+            command=lambda r=record: self._open(r, auto_print=True)
+        )).grid(row=0, column=2, padx=(0, 12), pady=10)
+
+    # --- действия ----------------------------------------------------------
+
+    def _open(self, record: dict, auto_print: bool = False) -> None:
+        try:
+            if auto_print:
+                path = record_print_copy(record)
+            else:
+                path = record_html_path(record)
+            if path and open_in_browser(path):
+                return
+            raise RuntimeError("браузер не открылся")
+        except Exception as error:
+            show_message(self, "Не удалось открыть накладную",
+                         f"Накладная № {record.get('number')}\n\n{error}", kind="error")
 
 
 # --------------------------------------------------------------------------
@@ -778,10 +1236,12 @@ class App(ctk.CTk):
         self.products: List[Product] = []
         self.products_by_name: Dict[str, Product] = {}
         self.product_names: List[str] = []
+        self.file_buyers: List[str] = []
         self.rows: List[OrderRow] = []
         self.startup_message: Optional[Tuple[str, str, str]] = None
 
         self._load_catalog(initial=True)
+        self._load_buyers(initial=True)
 
         self.title(APP_TITLE)
         self.geometry(self._centered_geometry(1180, 780))
@@ -894,6 +1354,84 @@ class App(ctk.CTk):
         return (f"Товаров в справочнике: {len(self.products)}   •   "
                 f"Файл: {external_path(PRODUCTS_FILE)}")
 
+    def _load_buyers(self, initial: bool = False) -> None:
+        """Читает buyers.xlsx (при запуске или по кнопке «Обновить товары»)."""
+        path = external_path(BUYERS_FILE)
+        try:
+            if not os.path.exists(path):
+                create_buyers_template(path)
+                if self.startup_message is None:
+                    self.startup_message = (
+                        "Создан файл с покупателями",
+                        f"Рядом с программой не было файла {BUYERS_FILE}, поэтому он создан "
+                        "с примерами.\n\nОткройте его в Excel и впишите своих покупателей "
+                        "(ИП, магазины). Новых можно также добавлять кнопкой "
+                        "«Новый покупатель».", "info",
+                    )
+            self.file_buyers = load_buyers(path)
+        except Exception as error:
+            self.file_buyers = []
+            if self.startup_message is None:
+                self.startup_message = (
+                    "Не удалось прочитать покупателей",
+                    f"Файл {BUYERS_FILE} не открылся.\n\n{error}\n\n"
+                    "Проверьте, что файл не открыт в Excel.", "error",
+                )
+
+        if not initial:
+            self._refresh_buyer_values()
+
+    def _buyer_values(self) -> List[str]:
+        """Все покупатели: файл + добавленные в программе + последние использованные."""
+        merged: List[str] = []
+        seen = set()
+        sources = (
+            self.file_buyers,
+            [str(b) for b in self.settings.get("added_buyers", [])],
+            [str(b) for b in self.settings.get("buyers", [])],
+        )
+        for source in sources:
+            for name in source:
+                name = " ".join(str(name).split())
+                key = name.lower()
+                if name and key not in seen:
+                    seen.add(key)
+                    merged.append(name)
+        return merged
+
+    def _refresh_buyer_values(self) -> None:
+        try:
+            self.buyer_box.configure(values=self._buyer_values())
+        except Exception:
+            pass
+
+    def add_buyer(self) -> None:
+        """Добавляет нового покупателя в список автодополнения."""
+        name = ask_text(self, "Новый покупатель",
+                        "Впишите название магазина или ИП — оно появится в списке "
+                        "и будет подсказываться при вводе.",
+                        placeholder="ИП Иванов И. И.")
+        if not name:
+            return
+        added = [str(b) for b in self.settings.get("added_buyers", []) if str(b).strip()]
+        if name.lower() not in {b.lower() for b in added}:
+            added.append(name)
+        self.settings["added_buyers"] = added
+        save_settings(self.settings)
+        self._refresh_buyer_values()
+        self.buyer_var.set(name)
+        show_message(self, "Готово", f"Покупатель «{name}» добавлен в список.",
+                     kind="success")
+
+    def refresh_files(self) -> None:
+        """Кнопка «Обновить товары»: перечитывает оба файла Excel."""
+        self._load_catalog(initial=False)
+        self._load_buyers(initial=True)
+        self._refresh_buyer_values()
+
+    def open_history(self) -> None:
+        HistoryWindow(self)
+
     # --- интерфейс --------------------------------------------------------
 
     def _build_header(self) -> None:
@@ -910,12 +1448,18 @@ class App(ctk.CTk):
                      text=f"Сегодня {today.day} {MONTHS_RU[today.month - 1]} {today.year} г.",
                      font=font(15), text_color=COLOR_MUTED, anchor="w").pack(anchor="w", pady=(2, 0))
 
+        ctk.CTkButton(header, text="История", width=150, height=44,
+                      font=font(15, True), corner_radius=10,
+                      fg_color=COLOR_BLUE, hover_color=COLOR_BLUE_HOVER,
+                      command=self.open_history
+                      ).grid(row=0, column=1, padx=(10, 6), pady=16)
+
         ctk.CTkButton(header, text="Обновить товары", width=190, height=44,
                       font=font(15, True), corner_radius=10,
                       fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
                       text_color=COLOR_TEXT,
-                      command=lambda: self._load_catalog(initial=False)
-                      ).grid(row=0, column=1, padx=(10, 22), pady=16)
+                      command=self.refresh_files
+                      ).grid(row=0, column=2, padx=(0, 22), pady=16)
 
     def _build_buyer_card(self) -> None:
         card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=14)
@@ -927,16 +1471,20 @@ class App(ctk.CTk):
                                                  pady=18, sticky="w")
 
         self.buyer_var = ctk.StringVar(master=self, value="")
-        recent = [str(name) for name in self.settings.get("buyers", []) if str(name).strip()]
         self.buyer_box = ctk.CTkComboBox(
-            card, values=recent or [""], variable=self.buyer_var,
+            card, values=self._buyer_values() or [""], variable=self.buyer_var,
             font=font(17), dropdown_font=font(16), height=48, corner_radius=10,
             border_color=COLOR_BORDER, border_width=1,
             button_color=COLOR_BLUE, button_hover_color=COLOR_BLUE_HOVER,
             dropdown_hover_color="#D6E4FF", dropdown_text_color=COLOR_TEXT,
         )
-        self.buyer_box.grid(row=0, column=1, padx=(0, 22), pady=18, sticky="ew")
+        self.buyer_box.grid(row=0, column=1, padx=(0, 12), pady=18, sticky="ew")
         self.buyer_var.set("")
+
+        ctk.CTkButton(card, text="+  Новый покупатель", height=48, font=font(15, True),
+                      corner_radius=10, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
+                      text_color=COLOR_TEXT, command=self.add_buyer
+                      ).grid(row=0, column=2, padx=(0, 22), pady=18)
 
     def _build_table_card(self) -> None:
         card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=14)
@@ -951,7 +1499,8 @@ class App(ctk.CTk):
         self.rows_frame.grid_columnconfigure(1, weight=1, minsize=280)
 
         headers = (("№", 0, "center"), ("  Товар", 1, "w"), ("Кол-во", 2, "center"),
-                   ("Цена", 3, "e"), ("Сумма", 4, "e"), ("", 5, "center"))
+                   ("Вес 1 шт", 3, "e"), ("Цена", 4, "e"), ("Сумма", 5, "e"),
+                   ("", 6, "center"))
         for text, column, anchor in headers:
             ctk.CTkLabel(self.rows_frame, text=text, font=font(15, True),
                          text_color=COLOR_MUTED, fg_color=COLOR_HEADER,
@@ -970,22 +1519,26 @@ class App(ctk.CTk):
     def _build_footer(self) -> None:
         footer = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=14)
         footer.grid(row=3, column=0, sticky="ew", padx=18, pady=(0, 16))
-        footer.grid_columnconfigure(1, weight=1)
+        footer.grid_columnconfigure(2, weight=1)
 
         self.total_label = ctk.CTkLabel(footer, text="ИТОГО: 0,00 руб.", font=font(28, True),
                                         text_color=COLOR_TEXT)
-        self.total_label.grid(row=0, column=0, padx=22, pady=18, sticky="w")
+        self.total_label.grid(row=0, column=0, padx=(22, 18), pady=18, sticky="w")
+
+        self.weight_label = ctk.CTkLabel(footer, text="Вес: —", font=font(20, True),
+                                         text_color=COLOR_MUTED)
+        self.weight_label.grid(row=0, column=1, pady=18, sticky="w")
 
         ctk.CTkButton(footer, text="Очистить", width=150, height=58, font=font(16, True),
                       corner_radius=12, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
                       text_color=COLOR_TEXT, command=self.clear_order
-                      ).grid(row=0, column=2, padx=(0, 12), pady=18)
+                      ).grid(row=0, column=3, padx=(0, 12), pady=18)
 
         ctk.CTkButton(footer, text="СФОРМИРОВАТЬ НАКЛАДНУЮ", width=380, height=58,
                       font=font(19, True), corner_radius=12,
                       fg_color=COLOR_GREEN, hover_color=COLOR_GREEN_HOVER,
                       command=self.create_invoice
-                      ).grid(row=0, column=3, padx=(0, 22), pady=18)
+                      ).grid(row=0, column=4, padx=(0, 22), pady=18)
 
     # --- работа со строками ----------------------------------------------
 
@@ -1038,10 +1591,16 @@ class App(ctk.CTk):
     def update_total(self) -> None:
         total = round(sum(row.total for row in self.rows), 2)
         self.total_label.configure(text=f"ИТОГО: {format_money(total)} руб.")
+        weights = [row.line_weight for row in self.rows if row.line_weight is not None]
+        if weights:
+            self.weight_label.configure(text=f"Вес: {format_weight(round(sum(weights), 3), True)}",
+                                        text_color=COLOR_TEXT)
+        else:
+            self.weight_label.configure(text="Вес: —", text_color=COLOR_MUTED)
 
     # --- формирование накладной ------------------------------------------
 
-    def _collect_order(self) -> Optional[Tuple[str, List[dict], float]]:
+    def _collect_order(self) -> Optional[Tuple[str, List[dict], float, Optional[float]]]:
         """Проверяет данные. Если что-то не так — показывает понятное окно."""
         buyer = " ".join(self.buyer_var.get().split())
         if not buyer:
@@ -1084,7 +1643,9 @@ class App(ctk.CTk):
                 return None
             lines.append({"name": product.name, "qty": quantity,
                           "price": product.price,
-                          "sum": round(product.price * quantity, 2)})
+                          "sum": round(product.price * quantity, 2),
+                          "weight": (round(product.weight * quantity, 3)
+                                     if product.weight > 0 else None)})
 
         if not lines:
             show_message(self, "Заказ пустой",
@@ -1092,26 +1653,26 @@ class App(ctk.CTk):
             return None
 
         total = round(sum(line["sum"] for line in lines), 2)
-        return buyer, lines, total
+        weights = [line["weight"] for line in lines if line["weight"] is not None]
+        total_weight = round(sum(weights), 3) if weights else None
+        return buyer, lines, total, total_weight
 
     def create_invoice(self) -> None:
         order = self._collect_order()
         if order is None:
             return
-        buyer, lines, total = order
+        buyer, lines, total, total_weight = order
 
         try:
             number = int(self.settings.get("last_number", 0) or 0) + 1
         except (TypeError, ValueError):
             number = 1
         now = datetime.now()
-        html = build_invoice_html(number, now, buyer, lines, total)
+        html = build_invoice_html(number, now, buyer, lines, total, total_weight)
 
-        folder = os.path.join(app_folder(), INVOICES_DIR)
-        file_path = os.path.join(
-            folder,
-            f"Накладная_{number}_{now.strftime('%Y-%m-%d')}_{safe_filename(buyer)}.html",
-        )
+        folder = history_folder()
+        file_name = f"Накладная_{number}_{now.strftime('%Y-%m-%d')}_{safe_filename(buyer)}.html"
+        file_path = os.path.join(folder, file_name)
         try:
             os.makedirs(folder, exist_ok=True)
             with open(file_path, "w", encoding="utf-8") as handle:
@@ -1123,37 +1684,29 @@ class App(ctk.CTk):
                          "(например, перенесите её на Рабочий стол).", kind="error")
             return
 
-        # номер израсходован — сохраняем его и название магазина
+        # номер израсходован — сохраняем накладную в историю и запоминаем магазин
         self.settings["last_number"] = number
         buyers = [str(b) for b in self.settings.get("buyers", []) if str(b).strip()]
         buyers = [buyer] + [b for b in buyers if b.lower() != buyer.lower()]
         self.settings["buyers"] = buyers[:20]
         save_settings(self.settings)
-        try:
-            self.buyer_box.configure(values=self.settings["buyers"])
-        except Exception:
-            pass
+        save_invoice_record(file_path, {
+            "number": number,
+            "created": now.isoformat(timespec="seconds"),
+            "buyer": buyer,
+            "lines": lines,
+            "total": total,
+            "total_weight": total_weight,
+            "html": file_name,
+        })
+        self._refresh_buyer_values()
 
-        if not self._open_in_browser(file_path):
+        if not open_in_browser(file_path):
             show_message(self, "Накладная сохранена",
                          f"Не получилось открыть браузер автоматически.\n\n"
-                         f"Файл лежит здесь:\n{file_path}", kind="warning")
-
-    @staticmethod
-    def _open_in_browser(file_path: str) -> bool:
-        """Открывает готовую накладную в браузере по умолчанию."""
-        # на Windows самый надёжный способ — отдать файл системе:
-        # .html откроется в браузере по умолчанию даже с русским именем файла
-        if sys.platform.startswith("win"):
-            try:
-                os.startfile(file_path)  # type: ignore[attr-defined]
-                return True
-            except Exception:
-                pass
-        try:
-            return bool(webbrowser.open(Path(file_path).resolve().as_uri()))
-        except Exception:
-            return False
+                         f"Файл лежит здесь:\n{file_path}\n\n"
+                         "Накладную можно также найти в разделе «История».",
+                         kind="warning")
 
 
 # --------------------------------------------------------------------------
