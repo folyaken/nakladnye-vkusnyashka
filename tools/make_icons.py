@@ -150,38 +150,108 @@ def ic_docs():
 
 # ------------------------------------------------------------------- фон
 
-def make_bg(name, base, wave, doodle):
-    """Мягкий фон с волнами, сердечками и искорками."""
-    w, h = 1920, 1200
+import math
+
+
+def _wave_band(d, w, h, y_center, amp, periods, phase, color):
+    """Плавная волна — много точек, синуса, получается мягкая кривая."""
+    points = []
+    for x in range(0, w + 1, 16):
+        y = y_center + amp * math.sin(2 * math.pi * periods * x / w + phase)
+        points.append((x, y))
+    points += [(w, h), (0, h)]
+    d.polygon(points, fill=color)
+
+
+def _heart(d, x, y, s, color, width):
+    d.arc([x - s, y - s, x, y], 20, 290, fill=color, width=width)
+    d.arc([x, y - s, x + s, y], 250, 160, fill=color, width=width)
+    d.line([x - s + width // 2, y - s // 4, x, y + s * 0.9], fill=color, width=width)
+    d.line([x + s - width // 2, y - s // 4, x, y + s * 0.9], fill=color, width=width)
+
+
+def _sparkle(d, x, y, s, color):
+    d.polygon([(x, y - s), (x + s // 3, y - s // 3), (x + s, y),
+               (x + s // 3, y + s // 3), (x, y + s), (x - s // 3, y + s // 3),
+               (x - s, y), (x - s // 3, y - s // 3)], fill=color)
+
+
+def _cupcake(d, x, y, s, color, lw):
+    """Линейный рисунок капкейка."""
+    # подставка-формочка
+    d.polygon([(x - 0.55 * s, y), (x + 0.55 * s, y),
+               (x + 0.38 * s, y + 0.8 * s), (x - 0.38 * s, y + 0.8 * s)],
+              outline=color, width=lw)
+    for k in (-0.22, 0.0, 0.22):
+        d.line([x + k * s, y + 0.06 * s, x + k * s * 0.72, y + 0.74 * s],
+               fill=color, width=lw)
+    # крем — три дуги
+    d.arc([x - 0.55 * s, y - 0.42 * s, x + 0.55 * s, y + 0.18 * s],
+          185, 355, fill=color, width=lw)
+    d.arc([x - 0.42 * s, y - 0.62 * s, x + 0.42 * s, y + 0.02 * s],
+          185, 355, fill=color, width=lw)
+    d.arc([x - 0.28 * s, y - 0.8 * s, x + 0.28 * s, y - 0.14 * s],
+          185, 355, fill=color, width=lw)
+    # вишенка
+    d.ellipse([x - 0.11 * s, y - 1.02 * s, x + 0.11 * s, y - 0.8 * s],
+              outline=color, width=lw)
+    d.line([x, y - 1.0 * s, x + 0.1 * s, y - 1.18 * s], fill=color, width=lw)
+
+
+def _croissant(d, x, y, s, color, lw):
+    """Линейный рисунок круассана."""
+    d.arc([x - 0.9 * s, y - 0.75 * s, x + 0.9 * s, y + 0.85 * s],
+          195, 345, fill=color, width=int(lw * 2.6))
+    for ang in (215, 250, 285, 320):
+        a = math.radians(ang)
+        cx, cy = x + 0.9 * s * math.cos(a), y + 0.05 * s + 0.8 * s * math.sin(a)
+        d.line([cx - 0.12 * s, cy - 0.12 * s, cx + 0.12 * s, cy + 0.12 * s],
+               fill=color, width=lw)
+    # завитки на концах
+    d.arc([x - 1.12 * s, y + 0.2 * s, x - 0.66 * s, y + 0.66 * s],
+          90, 330, fill=color, width=lw)
+    d.arc([x + 0.66 * s, y + 0.2 * s, x + 1.12 * s, y + 0.66 * s],
+          210, 90, fill=color, width=lw)
+
+
+def make_bg(name, base, waves, doodle):
+    """
+    Фон окна: мягкие плавные волны + рисунки капкейков, круассанов,
+    сердечек и искорок. Рисуем в 2× и сглаживаем — линии получаются мягкие.
+    """
+    scale = 2
+    w, h = 2560 * scale, 1600 * scale
     img = Image.new("RGB", (w, h), base)
     d = ImageDraw.Draw(img, "RGBA")
 
-    # мягкие волны
-    d.polygon([(0, 250), (600, 120), (1300, 300), (1920, 160),
-               (1920, 0), (0, 0)], fill=wave)
-    d.polygon([(0, h), (0, 900), (700, 1030), (1400, 860), (1920, 980),
-               (1920, h)], fill=wave)
-    d.polygon([(260, h), (620, 620), (1050, h)], fill=wave)
+    # три плавные волны сверху и снизу
+    _wave_band(d, w, h, 0.13 * h, 0.045 * h, 1.6, 0.4, waves[0])
+    _wave_band(d, w, h, 0.07 * h, 0.03 * h, 2.2, 2.1, waves[1])
+    _wave_band(d, w, h, 0.88 * h, 0.05 * h, 1.4, 3.4, waves[0])
+    _wave_band(d, w, h, 0.95 * h, 0.035 * h, 2.0, 1.2, waves[1])
+    # мягкие световые пятна
+    for cx, cy, r in ((0.3 * w, 0.22 * h, 0.22 * w), (0.78 * w, 0.72 * h, 0.24 * w)):
+        d.ellipse([cx - r, cy - r * 0.8, cx + r, cy + r * 0.8], fill=waves[1])
 
-    # сердечки
-    def heart(x, y, s, color):
-        d.ellipse([x - s, y - s, x, y], fill=color)
-        d.ellipse([x, y - s, x + s, y], fill=color)
-        d.polygon([(x - s, y - s // 3), (x + s, y - s // 3), (x, y + s)], fill=color)
+    lw = 5 * scale
+    # капкейки и круассаны
+    _cupcake(d, 0.56 * w, 0.13 * h, 0.052 * w, doodle, lw)
+    _cupcake(d, 0.06 * w, 0.72 * h, 0.042 * w, doodle, lw)
+    _cupcake(d, 0.92 * w, 0.32 * h, 0.038 * w, doodle, lw)
+    _croissant(d, 0.13 * w, 0.12 * h, 0.05 * w, doodle, lw)
+    _croissant(d, 0.86 * w, 0.82 * h, 0.045 * w, doodle, lw)
+    _croissant(d, 0.42 * w, 0.9 * h, 0.04 * w, doodle, lw)
 
-    def sparkle(x, y, s, color):
-        d.polygon([(x, y - s), (x + s // 3, y - s // 3), (x + s, y),
-                   (x + s // 3, y + s // 3), (x, y + s), (x - s // 3, y + s // 3),
-                   (x - s, y), (x - s // 3, y - s // 3)], fill=color)
+    # сердечки и искорки
+    for x, y, s in ((0.24, 0.32, 34), (0.68, 0.18, 26), (0.5, 0.55, 22),
+                    (0.79, 0.46, 30), (0.2, 0.86, 26), (0.95, 0.6, 22)):
+        _heart(d, x * w, y * h, s * scale, doodle, lw)
+    for x, y, s in ((0.36, 0.2, 26), (0.6, 0.36, 20), (0.15, 0.5, 24),
+                    (0.72, 0.66, 22), (0.44, 0.76, 18), (0.88, 0.16, 22)):
+        _sparkle(d, x * w, y * h, s * scale, doodle)
 
-    for x, y, s in ((150, 180, 26), (1700, 120, 34), (980, 640, 22),
-                    (420, 900, 30), (1500, 1000, 26), (1180, 260, 18)):
-        heart(x, y, s, doodle)
-    for x, y, s in ((300, 420, 20), (1600, 500, 26), (760, 220, 16),
-                    (1260, 900, 22), (520, 700, 18), (1820, 820, 18)):
-        sparkle(x, y, s, doodle)
-
-    img = img.filter(ImageFilter.GaussianBlur(0.6))
+    img = img.filter(ImageFilter.GaussianBlur(0.8 * scale))
+    img = img.resize((w // scale, h // scale), Image.LANCZOS)
     img.save(ROOT / name)
 
 
@@ -191,8 +261,12 @@ def main():
                  ic_coins, ic_scale, ic_calendar, ic_box, ic_plus,
                  ic_minus, ic_check, ic_cross, ic_arrow, ic_docs):
         func()
-    make_bg("bg_light.png", (250, 221, 233), (252, 232, 240), (255, 255, 255))
-    make_bg("bg_dark.png", (26, 16, 24), (38, 23, 34), (240, 107, 168))
+    # фон светлой темы: нежно-розовый с пастельными волнами
+    make_bg("bg_light.png", (250, 216, 230),
+            [(252, 229, 239), (244, 196, 214)], (238, 158, 189))
+    # фон тёмной темы: тёплый сливочный с мягкими сливовыми волнами
+    make_bg("bg_dark.png", (30, 18, 27),
+            [(43, 26, 39), (57, 32, 51)], (112, 56, 84))
     print(f"иконок: {len(list(ICONS.glob('*.png')))}, фон: bg_light.png, bg_dark.png")
 
 
