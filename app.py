@@ -1237,7 +1237,10 @@ class NeuCard(ctk.CTkFrame):
 
     def __init__(self, master, corner_radius: int = 20, shadow: int = 3, **kwargs):
         self._shadow_off = shadow
-        self._shadow = ctk.CTkFrame(master, corner_radius=corner_radius,
+        # width=0/height=0 — иначе пустой фрейм просит у Tk 200×200
+        # и растягивает строки (отсюда были «дыры» между карточками)
+        self._shadow = ctk.CTkFrame(master, width=0, height=0,
+                                    corner_radius=corner_radius,
                                     fg_color=COLOR_SHADOW)
         super().__init__(master, corner_radius=corner_radius, fg_color=COLOR_CARD,
                          border_width=1, border_color=COLOR_HIGHLIGHT, **kwargs)
@@ -1255,6 +1258,7 @@ class NeuCard(ctk.CTkFrame):
         shadow_kwargs = dict(kwargs)
         shadow_kwargs["padx"] = self._shift(kwargs.get("padx", 0), off)
         shadow_kwargs["pady"] = self._shift(kwargs.get("pady", 0), off)
+        shadow_kwargs["sticky"] = "nsew"   # тень повторяет размер карточки
         self._shadow.grid(**shadow_kwargs)
         super().grid(**kwargs)
 
@@ -1945,8 +1949,7 @@ class App(ctk.CTk):
                              kind="success")
 
     def _status_text(self) -> str:
-        return (f"Товаров в справочнике: {len(self.products)}   •   "
-                f"Файл: {external_path(PRODUCTS_FILE)}")
+        return f"Товаров в прайсе: {len(self.products)}  ·  {PRODUCTS_FILE}"
 
     def _load_buyers(self, initial: bool = False) -> None:
         """Читает buyers.xlsx (при запуске или по кнопке «Обновить товары»)."""
@@ -2169,7 +2172,7 @@ class App(ctk.CTk):
 
         caption = ctk.CTkFrame(card, fg_color="transparent")
         caption.grid(row=0, column=0, columnspan=2, sticky="ew", padx=26, pady=(18, 2))
-        caption.grid_columnconfigure(1, weight=1)
+        caption.grid_columnconfigure(3, weight=1)   # статус прижат вправо
         icon_chip(caption, "cart", COLOR_ACCENT_BG, "#E8478F", "#F06BA8",
                   size=34, icon_size=18).grid(row=0, column=0, padx=(0, 10))
         ctk.CTkLabel(caption, text="ЗАКАЗ", font=font(21, True, head=True),

@@ -197,6 +197,12 @@ check("покупатели из файла в подсказках",
 check("подсказки по товарам работают",
       any("Слойка" in v for v in window.rows[0].suggest.values()), True)
 
+# тень карточек не должна растягивать строки (пустой фрейм = 200×200 в Tk)
+shadow_card = app.NeuCard(window)
+check("тень не тянет размер 200×200",
+      (shadow_card._shadow.kwargs.get("width"), shadow_card._shadow.kwargs.get("height")),
+      (0, 0))
+
 # темы (по умолчанию — тёмная)
 check("кнопка темы при старте", window.theme_button.kwargs["text"].strip(), "Светлая тема")
 window.toggle_theme()
