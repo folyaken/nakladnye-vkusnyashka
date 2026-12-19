@@ -45,15 +45,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Накладные
-          path: Накладные.zip
+          path: Nakladnye.zip
 
       - name: Опубликовать релиз
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create ${{ github.ref_name }} Накладные.zip
+          gh release create ${{ github.ref_name }} Nakladnye.zip
           --title "Накладные ${{ github.ref_name }}"
           --notes "Готовая программа для выписывания накладных.
-          Скачайте Накладные.zip, распакуйте в папку на рабочем столе
+          Скачайте Nakladnye.zip, распакуйте в папку на рабочем столе
           и запустите Накладные.exe двойным кликом. Полная инструкция — в файле ПАМЯТКА.txt."

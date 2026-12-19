@@ -8,7 +8,7 @@ build/
 dist/
 *.spec
 пакет/
-Накладные.zip
+Nakladnye.zip
 
 # файлы, которые создаёт сама программа
 settings.json

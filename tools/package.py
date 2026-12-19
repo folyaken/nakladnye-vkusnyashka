@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Собирает пакет для мамы: Накладные.zip (программа + справочники + памятка).
+Собирает пакет для мамы: Nakladnye.zip (программа + справочники + памятка).
 
 Запускается после сборки .exe:
     python tools/package.py          — собрать пакет
@@ -14,7 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 STAGE = ROOT / "пакет"
-OUT_ZIP = ROOT / "Накладные.zip"
+# имя архива латиницей: GitHub портит кириллицу в именах файлов релиза
+OUT_ZIP = ROOT / "Nakladnye.zip"
 
 EXE_NAMES = ("Накладные.exe", "Накладные")   # windows / linux (для проверки)
 REQUIRED = ("products.xlsx", "buyers.xlsx", "ПАМЯТКА.txt")
@@ -53,7 +54,7 @@ def build() -> int:
 def check() -> int:
     """Проверяет, что в архиве есть всё, что нужно маме."""
     if not OUT_ZIP.exists():
-        print("Нет архива Накладные.zip", file=sys.stderr)
+        print(f"Нет архива {OUT_ZIP.name}", file=sys.stderr)
         return 1
 
     with zipfile.ZipFile(OUT_ZIP) as archive:
