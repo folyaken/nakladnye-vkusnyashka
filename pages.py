@@ -69,31 +69,96 @@ def sweet_pixmap(icon: str, size: int = 30) -> QPixmap:
 
 # ------------------------------------------------------------- диалоги
 
+def _dialog_base(parent, title: str, text: str, glyph: str, kind: str):
+    """Карточка-диалог в стиле приложения (не системное окно Windows)."""
+    from PySide6.QtWidgets import QDialog
+
+    p = theme.current()
+    color = "#E5484D" if kind == "error" else (
+        "#F5B942" if kind == "warning" else p["accent"])
+    dialog = QDialog(parent)
+    dialog.setWindowTitle(title)
+    dialog.setModal(True)
+    dialog.setMinimumWidth(430)
+    dialog.setStyleSheet(
+        f"QDialog {{ background: {p['card']}; border: 1px solid {p['border']};"
+        f" border-radius: 14px; }}")
+    layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(22, 20, 22, 18)
+    layout.setSpacing(14)
+
+    head = QHBoxLayout()
+    head.setSpacing(14)
+    badge = QLabel(glyph)
+    badge.setFixedSize(44, 44)
+    badge.setAlignment(Qt.AlignCenter)
+    badge.setStyleSheet(
+        f"background: {color}; color: #FFFFFF; border-radius: 22px;"
+        f" font-size: 21px; font-weight: 800;")
+    head.addWidget(badge)
+    title_label = QLabel(title)
+    title_label.setStyleSheet(
+        f"color: {p['text']}; font-size: 17px; font-weight: 700;")
+    head.addWidget(title_label, 2)
+    layout.addLayout(head)
+
+    text_label = QLabel(text)
+    text_label.setWordWrap(True)
+    text_label.setStyleSheet(f"color: {p['muted']}; font-size: 13px;")
+    layout.addWidget(text_label)
+    return dialog, layout
+
+
 def show_message(parent, title: str, text: str, kind: str = "info") -> None:
-    box = QMessageBox(parent)
-    box.setWindowTitle(title)
-    box.setText(text)
-    if kind == "error":
-        box.setIcon(QMessageBox.Critical)
-    elif kind == "warning":
-        box.setIcon(QMessageBox.Warning)
-    else:
-        box.setIcon(QMessageBox.Information)
-    box.exec()
+    glyph = "i" if kind == "info" else ("×" if kind == "error" else "!")
+    dialog, layout = _dialog_base(parent, title, text, glyph, kind)
+    buttons = QHBoxLayout()
+    buttons.addStretch(1)
+    ok = pill_button("OK")
+    ok.setDefault(True)
+    ok.clicked.connect(dialog.accept)
+    buttons.addWidget(ok)
+    layout.addLayout(buttons)
+    dialog.exec()
 
 
 def ask_yes_no(parent, title: str, text: str) -> bool:
-    box = QMessageBox(parent)
-    box.setWindowTitle(title)
-    box.setText(text)
-    box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
-    box.setDefaultButton(QMessageBox.Yes)
-    return box.exec() == QMessageBox.Yes
+    from PySide6.QtWidgets import QDialog
+    dialog, layout = _dialog_base(parent, title, text, "?", "warning")
+    buttons = QHBoxLayout()
+    buttons.addStretch(1)
+    no = ghost_button("Нет")
+    no.clicked.connect(dialog.reject)
+    yes = primary_button("Да", "check")
+    yes.setDefault(True)
+    yes.clicked.connect(dialog.accept)
+    buttons.addWidget(no)
+    buttons.addSpacing(10)
+    buttons.addWidget(yes)
+    layout.addLayout(buttons)
+    return dialog.exec() == QDialog.Accepted
 
 
 def ask_text(parent, title: str, label: str, default: str = "") -> Optional[str]:
-    text, ok = QInputDialog.getText(parent, title, label, QLineEdit.Normal, default)
-    return " ".join(text.split()) if ok and text.strip() else None
+    from PySide6.QtWidgets import QDialog
+    dialog, layout = _dialog_base(parent, title, label, "…", "info")
+    field = QLineEdit(default)
+    style_field(field)
+    layout.addWidget(field)
+    buttons = QHBoxLayout()
+    buttons.addStretch(1)
+    cancel = ghost_button("Отмена")
+    cancel.clicked.connect(dialog.reject)
+    ok = primary_button("Добавить", "plus")
+    ok.setDefault(True)
+    ok.clicked.connect(dialog.accept)
+    buttons.addWidget(cancel)
+    buttons.addSpacing(10)
+    buttons.addWidget(ok)
+    layout.addLayout(buttons)
+    if dialog.exec() == QDialog.Accepted and field.text().strip():
+        return " ".join(field.text().split())
+    return None
 
 
 # ------------------------------------------------------------- поиск
@@ -171,7 +236,7 @@ class OrderRow(QWidget):
         self.delete_btn = icon_button("cross", "#E5484D", 16, tip="Удалить строку")
         self.delete_btn.setFixedSize(38, 38)
         del_box = QWidget()
-        del_box.setFixedWidth(76)
+        del_box.setFixedWidth(84)
         del_layout = QHBoxLayout(del_box)
         del_layout.setContentsMargins(0, 0, 0, 0)
         del_layout.addStretch(1)
@@ -245,7 +310,7 @@ class InvoicePage(QWidget):
     navigate = Signal(str)
 
     COLS = ((28, "№"), (32, ""), (0, "Товар"), (110, "Количество"),
-            (110, "Вес 1 шт"), (110, "Цена"), (140, "Сумма"), (76, "Действия"))
+            (110, "Вес 1 шт"), (110, "Цена"), (140, "Сумма"), (84, "Действия"))
 
     def __init__(self, settings: dict, parent=None):
         super().__init__(parent)
@@ -398,11 +463,14 @@ class InvoicePage(QWidget):
         empty_box.setAlignment(Qt.AlignCenter)
         empty_box.setSpacing(8)
         pic = QLabel()
-        pix = QPixmap(core.resource_path(os.path.join("assets", "ui", "cupcake_neon.png")))
+        pix = QPixmap(core.resource_path(os.path.join("assets", "ui", "cupcake_photo.png")))
         if pix.isNull():
-            pix = QPixmap(core.external_path(os.path.join("assets", "ui", "cupcake_neon.png")))
-        pic.setPixmap(pix.scaled(230, 230, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            pix = QPixmap(core.external_path(os.path.join("assets", "ui", "cupcake_photo.png")))
+        if pix.isNull():
+            pix = QPixmap(core.resource_path(os.path.join("assets", "ui", "cupcake_neon.png")))
+        pic.setPixmap(pix.scaled(240, 240, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         pic.setAlignment(Qt.AlignCenter)
+        set_glow(pic, "#F42B8F", 42, 130)   # мягкое розовое свечение, как в макете
         empty_box.addWidget(pic)
         empty_title = QLabel("Добавьте товары в заказ")
         empty_title.setObjectName("emptyTitle")
@@ -460,6 +528,8 @@ class InvoicePage(QWidget):
         row = OrderRow(self.products, self.rows_widget)
         if product:
             row.product.setCurrentText(product)
+            if row.product.lineEdit() is not None:
+                row.product.lineEdit().setCursorPosition(0)
         row.qty.setText(qty)
         row.delete_btn.clicked.connect(lambda: self.remove_row(row))
         row.enter_pressed.connect(lambda: self.add_row(focus=True))
@@ -606,6 +676,8 @@ class InvoicePage(QWidget):
         self.buyer.addItems(values)
         self.buyer.setCurrentText(current)
         self.buyer.blockSignals(False)
+        if self.buyer.lineEdit() is not None:
+            self.buyer.lineEdit().setCursorPosition(0)
         completer = QCompleter(values, self.buyer)
         completer.setCaseSensitivity(Qt.CaseInsensitive)
         completer.popup().setObjectName("suggestions")

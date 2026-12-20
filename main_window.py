@@ -22,6 +22,17 @@ from widgets import (ghost_button, icon_button, pill_button, clear_glow,
                      set_glow, tinted_icon)
 
 
+def window_icon():
+    """Иконка окна: logo.ico из пакета — для панели задач Windows."""
+    from PySide6.QtGui import QIcon
+    for name in ("logo.ico", "logo.png"):
+        for base in (core.resource_path, core.external_path):
+            path = base(name)
+            if os.path.exists(path):
+                return QIcon(path)
+    return QIcon()
+
+
 class TitleBar(QFrame):
     """Шапка окна: логотип, название, кнопки действий и управления окном."""
 
@@ -168,6 +179,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(core.APP_TITLE)
         self.setWindowFlags(Qt.FramelessWindowHint)
+        self.setWindowIcon(window_icon())
         self.settings = core.load_settings()
 
         root = QWidget()
@@ -242,7 +254,7 @@ class MainWindow(QMainWindow):
     # --- тема ------------------------------------------------------------
 
     def apply_theme(self, name: str, save: bool = True) -> None:
-        app = self.window().windowHandle()  # noqa: F841 (для совместимости)
+        theme.ACTIVE_NAME = name
         from PySide6.QtWidgets import QApplication
         instance = QApplication.instance()
         if instance is not None:

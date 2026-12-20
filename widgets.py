@@ -233,7 +233,7 @@ def primary_button(text: str, icon: Optional[str] = "check", parent=None) -> QPu
     button.setProperty("kind", "primary")
     button.setCursor(Qt.PointingHandCursor)
     if icon:
-        set_button_icon(button, icon, ICON_WHITE, 20)
+        set_button_icon(button, icon, ICON_WHITE, 18)   # единый размер значков
     set_glow(button, "#F42B8F", 30, 130)   # glow — только у primary
     return button
 

@@ -81,7 +81,7 @@ def build_stylesheet(p: Dict[str, str], font_family: str = FONT_FAMILY) -> str:
     return f"""
 /* ============================== база ============================== */
 * {{
-    font-family: "{font_family}";
+    font-family: "{font_family}", "Segoe UI", "Arial", sans-serif;
     font-size: 14px;
     color: {p["text"]};
 }}
@@ -374,3 +374,13 @@ QComboBox QLineEdit {{ background: transparent; border: none; padding: 0 2px; }}
 #titleLabel {{ font-size: 19px; font-weight: 700; color: {p["text"]}; }}
 #subtitleLabel {{ font-size: 12px; color: {p["muted"]}; }}
 """
+
+
+# активная тема (для диалогов и кастомной отрисовки)
+ACTIVE_NAME = "dark"
+
+
+def current() -> Dict[str, str]:
+    """Палитра активной темы."""
+    return palette(ACTIVE_NAME)
+
