@@ -43,6 +43,9 @@ class FakeWidget:
         self.master = master
         self.kwargs = dict(kwargs)
         self.destroyed = False
+        self.calls = []            # системные вызовы: iconify, overrideredirect...
+        self.geometry_calls = []
+        self._geometry = "640x480+0+0"
         self.variable = kwargs.get("variable") or kwargs.get("textvariable")
 
     def grid(self, **kwargs):
@@ -52,6 +55,9 @@ class FakeWidget:
         pass
 
     def place(self, **kwargs):
+        pass
+
+    def place_forget(self):
         pass
 
     def configure(self, **kwargs):
@@ -93,10 +99,19 @@ class FakeWidget:
     def update_idletasks(self):
         pass
 
+    def winfo_children(self):
+        return []
+
     def winfo_rootx(self):
         return 0
 
     def winfo_rooty(self):
+        return 0
+
+    def winfo_x(self):
+        return 0
+
+    def winfo_y(self):
         return 0
 
     def winfo_width(self):
@@ -105,11 +120,21 @@ class FakeWidget:
     def winfo_height(self):
         return 300
 
+    def winfo_id(self):
+        return 1
+
+    def winfo_viewable(self):
+        return True
+
     def title(self, *a):
         pass
 
     def geometry(self, *a):
-        pass
+        if a:
+            self.geometry_calls.append(a[0])
+            self._geometry = a[0]
+            return None
+        return self._geometry
 
     def minsize(self, *a):
         pass
@@ -126,6 +151,18 @@ class FakeWidget:
     def iconbitmap(self, *a):
         pass
 
+    def iconify(self):
+        self.calls.append(("iconify",))
+
+    def deiconify(self):
+        self.calls.append(("deiconify",))
+
+    def withdraw(self):
+        self.calls.append(("withdraw",))
+
+    def overrideredirect(self, *a):
+        self.calls.append(("overrideredirect",) + a)
+
     def grab_set(self):
         pass
 
@@ -134,6 +171,9 @@ class FakeWidget:
 
     def after(self, _ms, callback=None, *args):
         return "timer"
+
+    def after_cancel(self, _id):
+        pass
 
     def wait_window(self, *a):
         pass
@@ -146,6 +186,12 @@ class FakeWidget:
 
     def mainloop(self):
         pass
+
+    def _reverse_window_scaling(self, value):
+        return value
+
+    def _apply_window_scaling(self, value):
+        return value
 
     def set(self, value):
         if self.variable is not None:
@@ -189,11 +235,16 @@ def check(label, got, expected):
 
 
 # --------------------------------------------------------------- прогон
+# «экран» фиксированный: проверки окна одинаковы и в Linux, и в Windows CI
+app.App._work_area = lambda self: (0, 0, 1920, 1080)
+
 window = app.App()
 check("файлы справочников создались сами",
       all(os.path.exists(os.path.join(TMP, n))
           for n in ("products.xlsx", "buyers.xlsx")), True)
 check("старт: одна пустая строка", len(window.rows), 1)
+check("окно залочено: стартовый размер 1450×900",
+      window.geometry_calls[0].split("+")[0], "1450x900")
 check("итого при старте", window.total_label.kwargs["text"], "0,00 руб.")
 check("вес при старте", window.weight_label.kwargs["text"], "—")
 check("счётчик позиций", window.count_label.kwargs["text"], "0 позиций")
@@ -307,6 +358,60 @@ check("в копии автопечать",
 opened.clear()
 history_win._open(app.load_history()[1], auto_print=False)
 check("обычный HTML открыт", len(opened) == 1 and opened[0].endswith(".html"), True)
+
+# история закрывается кнопкой ✕
+check("история: кнопка закрытия", callable(history_win.close_btn.cget("command")), True)
+check("история: обновление в панели", callable(history_win.refresh_btn.cget("command")), True)
+check("история: счётчик записей", "запис" in history_win.count_label.kwargs["text"], True)
+
+# --------------------------------------------- управление главным окном
+check("возврат из разворота определён",
+      callable(getattr(window, "_valid_restore_geometry", None)), True)
+window._restore_geometry = window.geometry()
+window.toggle_maximize()
+check("разворот — на рабочую область", window.geometry_calls[-1].split("+")[0],
+      "1920x1080")
+window.toggle_maximize()
+check("возврат — к прежнему размеру", window.geometry_calls[-1].split("+")[0],
+      "1450x900")
+
+window._restore_geometry = "9999x9999+5000+5000"
+check("возврат не увозит окно за экран",
+      window._valid_restore_geometry().split("+")[0], "1904x1064")
+
+# сворачивание: на Windows — системное, withdraw() не используется
+saved_platform = sys.platform
+saved_win32 = app._win32_minimize
+sys.platform = "win32"
+app._win32_minimize = lambda _w: False      # Win32-вызовы на заглушках не выполняем
+try:
+    window.calls.clear()
+    window.minimize_window()
+finally:
+    sys.platform = saved_platform
+    app._win32_minimize = saved_win32
+names = [call[0] for call in window.calls]
+check("win: сворачивание без withdraw", "withdraw" in names, False)
+check("win: окно свёрнуто", "iconify" in names, True)
+check("win: системная шапка отдана на время сворачивания",
+      ("overrideredirect", False) in window.calls, True)
+
+
+class _Click:
+    def __init__(self, x, y):
+        self.x_root, self.y_root = x, y
+
+
+# двойной клик по верхней панели — разворот и обратно
+window.maximized = False
+window._drag_last = None
+window.start_move(_Click(100, 100))
+window.start_move(_Click(103, 101))
+check("двойной клик — разворот", window.maximized, True)
+window.start_move(_Click(103, 101))
+window.start_move(_Click(105, 102))
+check("двойной клик — возврат", window.maximized, False)
+window._restore_geometry = window.geometry()
 
 # смена темы сохраняет введённый заказ
 window.toggle_theme()

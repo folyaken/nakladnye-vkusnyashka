@@ -25,6 +25,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import webbrowser
 from dataclasses import dataclass
 from datetime import datetime
@@ -1179,7 +1180,8 @@ class InputDialog(ctk.CTkToplevel):
 
         self.entry = ctk.CTkEntry(body, font=font(17), height=48, corner_radius=10,
                                   border_color=COLOR_BORDER, border_width=1,
-                                  placeholder_text=placeholder)
+                                  placeholder_text=placeholder,
+                                  placeholder_text_color=COLOR_MUTED)
         self.entry.pack(fill="x")
 
         buttons = ctk.CTkFrame(self.card, fg_color="transparent")
@@ -1836,18 +1838,61 @@ def danger_button(master, icon: str, command, size: int = 42, style: str = "dang
     """Опасное действие (удалить / подтвердить удаление)."""
     return NeuButton(master, text="", command=command, width=size, height=size,
                      icon=icon, style=style)
+def attach_placeholder(entry, var, text: str) -> None:
+    """
+    Подсказка внутри пустого поля.
+
+    customtkinter не показывает свой placeholder у поля с textvariable —
+    поэтому рисуем подсказку сами: тихая подпись поверх поля, которая
+    прячется при вводе и при фокусе.
+    """
+    if not text:
+        return
+    try:
+        label = ctk.CTkLabel(entry, text=text, font=font(DS.SIZE_BODY),
+                             text_color=COLOR_MUTED, fg_color="transparent",
+                             anchor="w", cursor="xterm")
+    except Exception:
+        return
+    state = {"focused": False}
+
+    def refresh(*_args) -> None:
+        try:
+            if state["focused"] or str(var.get()):
+                label.place_forget()
+            else:
+                label.place(x=12, y=0, relheight=1)
+        except Exception:
+            pass
+
+    def on_focus_in(_event=None):
+        state["focused"] = True
+        refresh()
+
+    def on_focus_out(_event=None):
+        state["focused"] = False
+        refresh()
+
+    # клик по подсказке — как клик по полю
+    label.bind("<Button-1>", lambda _e: entry.focus_set(), add=True)
+    var.trace_add("write", refresh)
+    entry.bind("<FocusIn>", on_focus_in, add=True)
+    entry.bind("<FocusOut>", on_focus_out, add=True)
+    refresh()
+
+
 def app_entry(master, var, placeholder: str = "", height: int = DS.FIELD_H,
               width: int = 0, justify: str = "left"):
     """Поле ввода дизайн-системы."""
     entry = ctk.CTkEntry(master, textvariable=var, font=font(DS.SIZE_BODY),
                          height=height, width=width, corner_radius=DS.R_FIELD,
                          fg_color=COLOR_INSET, border_color=COLOR_BORDER,
-                         border_width=1, justify=justify,
-                         placeholder_text=placeholder)
+                         border_width=1, justify=justify)
     entry.bind("<FocusIn>",
                lambda _e: animate_color(entry, "border_color", COLOR_BLUE), add=True)
     entry.bind("<FocusOut>",
                lambda _e: animate_color(entry, "border_color", COLOR_BORDER), add=True)
+    attach_placeholder(entry, var, placeholder)
     return entry
 
 
@@ -1948,9 +1993,10 @@ class OrderRow:
             product_cell, textvariable=self.product_var, font=font(DS.SIZE_BODY),
             height=46, corner_radius=DS.R_FIELD, fg_color=COLOR_INSET,
             border_color=COLOR_BORDER, border_width=1,
-            placeholder_text="Начните вводить название товара…",
         )
         self.product_box.grid(row=0, column=0, sticky="ew")
+        attach_placeholder(self.product_box, self.product_var,
+                           "Начните вводить название товара…")
         # живые подсказки: печатаем «мак» — под полем сразу подходящие товары
         self.suggest = SuggestBox(self.product_box, self.product_var,
                                   lambda: self.app.product_names)
@@ -2128,58 +2174,142 @@ class HistoryWindow(ctk.CTkToplevel):
     def __init__(self, master) -> None:
         super().__init__(master, fg_color=COLOR_BG)
         self._items: List[object] = []  # виджеты текущего списка (для очистки)
+        self._drag = (0, 0)
+        self._drag_last = None
+        self._native_drag = False
 
         self.title("История накладных")
-        self.geometry("1020x660")
-        self.minsize(780, 500)
         try:
             self.overrideredirect(True)      # без системной шапки — своя
         except Exception:
             pass
-        _install_window_features(self)
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
-
-        # центрируем окно истории поверх главного
+        _install_window_features(self, taskbar=False)
         try:
-            self.update_idletasks()
-            w, h = 1020, 660
-            x = master.winfo_rootx() + (master.winfo_width() - w) // 2
-            y = master.winfo_rooty() + (master.winfo_height() - h) // 2
-            self.geometry(f"{w}x{h}+{max(x, 0)}+{max(y, 0)}")
+            self.protocol("WM_DELETE_WINDOW", self._close)
+            self.bind("<Escape>", lambda _e: self._close(), add=True)
+            self.bind("<Alt-F4>", lambda _e: self._close(), add=True)
         except Exception:
             pass
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(2, weight=1)
 
-        top = NeuCard(self, corner_radius=DS.R_CARD)
-        top.grid(row=0, column=0, sticky="ew", padx=14, pady=(14, 10))
-        top.grid_columnconfigure(1, weight=1)
-        section_header(top, "history", "История накладных",
-                       icon_size=22).grid(row=0, column=0, sticky="w")
+        # размер фиксированный, с запасом до края рабочей области
+        try:
+            x0, y0, avail_w, avail_h = master._work_area()
+            avail_w = self._reverse_window_scaling(avail_w)
+            avail_h = self._reverse_window_scaling(avail_h)
+            x0 = self._reverse_window_scaling(x0)
+            y0 = self._reverse_window_scaling(y0)
+        except Exception:
+            x0 = y0 = 0
+            avail_w, avail_h = 1280, 800
+        w = min(1020, max(780, int(avail_w) - 40))
+        h = min(660, max(520, int(avail_h) - 40))
+        try:
+            x = master.winfo_rootx() + (master.winfo_width() - w) // 2
+            y = master.winfo_rooty() + (master.winfo_height() - h) // 2
+            x = int(min(max(x, x0 + 8), x0 + avail_w - w - 8))
+            y = int(min(max(y, y0 + 8), y0 + avail_h - h - 8))
+            self.geometry(f"{w}x{h}+{x}+{y}")
+        except Exception:
+            self.geometry(f"{w}x{h}+80+80")
 
+        # верхняя панель — в стиле главного окна
+        bar = ctk.CTkFrame(self, height=DS.BAR_H, corner_radius=0, border_width=0)
+        bar.grid(row=0, column=0, sticky="ew")
+        bg = bar_background()
+        if bg is not None:
+            try:
+                bg_label = ctk.CTkLabel(bar, text="", image=bg,
+                                        fg_color="transparent")
+                bg_label.place(x=0, y=0, relwidth=1, relheight=1)
+                bg_label.image = bg
+                bg_label.lower()
+            except Exception:
+                bar.configure(fg_color=BAR_BG)
+        else:
+            bar.configure(fg_color=BAR_BG)
+        ctk.CTkFrame(bar, height=1, fg_color=BAR_BORDER
+                     ).place(relx=0, rely=1, relwidth=1, anchor="s")
+        logo = load_logo_image(40)
+        if logo is not None:
+            ctk.CTkLabel(bar, text="", image=logo, width=40, height=40,
+                         fg_color="transparent").grid(row=0, column=0,
+                                                      padx=(18, 12), pady=18)
+        titles = ctk.CTkFrame(bar, fg_color="transparent")
+        titles.grid(row=0, column=1, sticky="w", pady=12)
+        ctk.CTkLabel(titles, text="История накладных",
+                     font=font(20, True, head=True), text_color=BAR_TEXT,
+                     anchor="w").pack(anchor="w")
+        ctk.CTkLabel(titles,
+                     text="Все накладные по дням · найдите и распечатайте",
+                     font=font(13), text_color=BAR_TEXT2,
+                     anchor="w").pack(anchor="w")
+        bar.grid_columnconfigure(1, weight=1)
+
+        self.refresh_btn = BarButton(bar, text="Обновить список", icon="refresh",
+                                     width=195, command=self.rebuild)
+        self.refresh_btn.grid(row=0, column=2, padx=8, pady=17)
+        self.close_btn = BarButton(bar, icon="cross", width=52, command=self._close)
+        self.close_btn.grid(row=0, column=3, padx=(8, 16), pady=17)
+        # красный hover только у закрытия
+        self.close_btn._hover_fg = ("#C24040", "#C24040")
+        self.close_btn._press_fg = ("#A52F2F", "#A52F2F")
+        self._bind_drag(bar)
+
+        # поиск
+        search_row = ctk.CTkFrame(self, fg_color="transparent")
+        search_row.grid(row=1, column=0, sticky="ew", padx=20, pady=(12, 4))
+        search_row.grid_columnconfigure(0, weight=1)
         self.search_var = ctk.StringVar(master=self, value="")
         self.search_var.trace_add("write", lambda *_args: self.rebuild())
-        app_entry(top, self.search_var, placeholder="Поиск по магазину или номеру",
-                  height=46).grid(row=0, column=1, sticky="ew", padx=18)
-
-        secondary_button(top, "Обновить", self.rebuild,
-                         width=150, height=46, icon="refresh").grid(row=0, column=2)
+        app_entry(search_row, self.search_var,
+                  placeholder="Поиск по магазину или номеру",
+                  height=46).grid(row=0, column=0, sticky="ew")
+        self.count_label = ctk.CTkLabel(search_row, text="", width=150,
+                                        font=font(DS.SIZE_SMALL),
+                                        text_color=COLOR_MUTED, anchor="e")
+        self.count_label.grid(row=0, column=1, padx=(12, 0))
 
         self.list_frame = ctk.CTkScrollableFrame(self, fg_color=COLOR_INSET,
                                                  corner_radius=DS.R_CARD,
                                                  border_width=1,
                                                  border_color=COLOR_BORDER)
-        self.list_frame.grid(row=1, column=0, sticky="nsew", padx=20, pady=(0, 18))
+        self.list_frame.grid(row=2, column=0, sticky="nsew", padx=20, pady=(4, 18))
         self.list_frame.grid_columnconfigure(0, weight=1)
 
         self.rebuild()
         fade_in(self)
 
-    # --- список ------------------------------------------------------------
+    # --- окно ---------------------------------------------------------------
+
+    def _bind_drag(self, widget) -> None:
+        """Тянем окно за панель; кнопки остаются кнопками."""
+        if isinstance(widget, BarButton):
+            return
+        widget.bind("<Button-1>", self._start_move, add=True)
+        widget.bind("<B1-Motion>", self._on_move, add=True)
+        for child in widget.winfo_children():
+            self._bind_drag(child)
 
     def _start_move(self, event) -> None:
-        self._drag = (event.x_root - self.winfo_x(), event.y_root - self.winfo_y())
+        now = time.monotonic()
+        x, y = event.x_root, event.y_root
+        last = self._drag_last
+        self._drag_last = (now, x, y)
+        if (last is not None and now - last[0] <= 0.4
+                and abs(x - last[1]) <= 8 and abs(y - last[2]) <= 8):
+            self._drag_last = None   # двойной клик по шапке истории — без действий
+            return
+        self._native_drag = False
+        self._drag = (x - self.winfo_x(), y - self.winfo_y())
 
     def _on_move(self, event) -> None:
+        if self._native_drag:
+            return
+        if _begin_native_drag(self):
+            self._native_drag = True
+            return
         x = self._reverse_window_scaling(event.x_root - self._drag[0])
         y = self._reverse_window_scaling(event.y_root - self._drag[1])
         try:
@@ -2190,6 +2320,8 @@ class HistoryWindow(ctk.CTkToplevel):
     def _close(self) -> None:
         fade_out(self, done=self.destroy)
 
+    # --- список ------------------------------------------------------------
+
     def rebuild(self) -> None:
         for widget in self._items:
             widget.destroy()
@@ -2197,6 +2329,12 @@ class HistoryWindow(ctk.CTkToplevel):
 
         query = self.search_var.get().strip().lower()
         records = [r for r in load_history() if self._matches(r, query)]
+        try:
+            self.count_label.configure(
+                text=f"{len(records)} "
+                     f"{_plural(len(records), ('запись', 'записи', 'записей'))}")
+        except Exception:
+            pass
 
         if not records:
             self._add(ctk.CTkLabel(
@@ -2397,9 +2535,13 @@ class BarButton(ctk.CTkButton):
 
     def set_label(self, text: str) -> None:
         """Смена подписи (текст векторный — остаётся чётким)."""
+        if self.cget("text") == text:
+            return
         self.configure(text=text)
 
     def set_width(self, width: int) -> None:
+        if self.cget("width") == width:
+            return
         self.configure(width=width)
 
 
@@ -2472,19 +2614,37 @@ class TitleBar(ctk.CTkFrame):
         self.close_btn._hover_fg = ("#C24040", "#C24040")
         self.close_btn._press_fg = ("#A52F2F", "#A52F2F")
 
-        # перетаскивание и двойной клик — только по фону/бренду,
-        # чтобы клики по кнопкам не конфликтовали с перетаскиванием
-        for widget in (self, titles):
-            widget.bind("<Button-1>", self._start_move, add=True)
-            widget.bind("<B1-Motion>", self._on_move, add=True)
-            widget.bind("<Double-Button-1>", lambda _e: app.toggle_maximize(), add=True)
+        # перетаскивание — по ЛЮБОМУ месту панели, кроме кнопок:
+        # раньше привязки жили на фреймах, а клики попадали на подписи
+        # (у Tk родительский фрейм не получает события дочерних виджетов)
+        self._bind_drag(self)
 
         # адаптация: при узком окне (125–150% масштаба) — компактные подписи
         self._fit_job = None
+        self._last_width = 0
+        self._compact = None
         self.bind("<Configure>", self._on_resize, add=True)
         self.after(200, self._apply_width_mode)
 
+    def _bind_drag(self, widget) -> None:
+        """Тянем окно за панель; кнопки остаются кнопками."""
+        if isinstance(widget, BarButton):
+            return
+        widget.bind("<Button-1>", self._start_move, add=True)
+        widget.bind("<B1-Motion>", self._on_move, add=True)
+        for child in widget.winfo_children():
+            self._bind_drag(child)
+
     def _on_resize(self, _event=None) -> None:
+        """Реагируем только на смену ШИРИНЫ — перетаскивание окна не должно
+        перестраивать кнопки (это и давало лаги при перетаскивании)."""
+        try:
+            width = self.winfo_width()
+        except Exception:
+            return
+        if width == self._last_width:
+            return
+        self._last_width = width
         try:
             if self._fit_job is not None:
                 self.after_cancel(self._fit_job)
@@ -2502,6 +2662,9 @@ class TitleBar(ctk.CTkFrame):
         except Exception:
             return
         compact = logical < 1120
+        if compact == self._compact:
+            return          # режим не изменился — ничего не перекрашиваем
+        self._compact = compact
         try:
             if compact:
                 self.history_btn.set_label("История")
@@ -2550,10 +2713,78 @@ class TitleBar(ctk.CTkFrame):
 # УПРАВЛЕНИЕ ОКНОМ (frameless: своя шапка, системные функции сохранены)
 # --------------------------------------------------------------------------
 
-def _install_window_features(window) -> None:
+def _window_hwnd(window):
+    """HWND системного окна Windows (0 — не Windows или окно ещё не создано)."""
+    if not sys.platform.startswith("win"):
+        return 0
+    try:
+        import ctypes
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
+        return hwnd or window.winfo_id()
+    except Exception:
+        return 0
+
+
+def _begin_native_drag(window) -> bool:
+    """
+    Нативное перетаскивание Windows: окно двигает сама система —
+    плавно, без «лагов» и без перерисовки интерфейса на каждом движении.
+    Возвращает False, если системе передать управление не удалось.
+    """
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        import ctypes
+        hwnd = _window_hwnd(window)
+        if not hwnd:
+            return False
+        user32 = ctypes.windll.user32
+        user32.ReleaseCapture()
+        # WM_NCLBUTTONDOWN / HTCAPTION — перетаскивание за «шапку» силами Windows
+        user32.SendMessageW(hwnd, 0x00A1, 2, 0)
+        return True
+    except Exception:
+        return False
+
+
+def _win32_minimize(window) -> bool:
+    """Сворачивание через Win32 (SW_MINIMIZE). True — система свернула окно."""
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        import ctypes
+        hwnd = _window_hwnd(window)
+        if not hwnd:
+            return False
+        ctypes.windll.user32.ShowWindow(hwnd, 6)     # SW_MINIMIZE
+        window.after(300, lambda: _ensure_win32_minimized(window))
+        return True
+    except Exception:
+        return False
+
+
+def _ensure_win32_minimized(window) -> None:
+    """Страховка сворачивания: система не свернула окно — сворачиваем сами."""
+    try:
+        import ctypes
+        hwnd = _window_hwnd(window)
+        if hwnd and ctypes.windll.user32.IsIconic(hwnd):
+            return
+    except Exception:
+        return
+    try:
+        if window.winfo_viewable():
+            window._frameless_minimize()
+    except Exception:
+        pass
+
+
+def _install_window_features(window, taskbar: bool = True) -> None:
     """
     Возвращает frameless-окну системные возможности Windows:
-    кнопку в панели задач, изменение размера за границы, Alt+F4.
+    кнопку в панели задач (для главного окна), Alt+F4, сворачивание.
+    Размер окна залочен: WS_THICKFRAME убирается, поэтому мышью окно
+    не «расползается» — как на макете, фиксированный размер + «развернуть».
     """
     if not sys.platform.startswith("win"):
         return
@@ -2561,25 +2792,27 @@ def _install_window_features(window) -> None:
     def fix():
         try:
             import ctypes
-            hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
+            hwnd = _window_hwnd(window)
             if not hwnd:
                 window.after(200, fix)
                 return
+            user32 = ctypes.windll.user32
             gwl_style, gwl_exstyle = -16, -20
             ws_thickframe = 0x00040000
             ws_minimizebox = 0x00020000
             ws_maximizebox = 0x00010000
             ws_sysmenu = 0x00080000
+            ws_caption = 0x00C00000
             ws_ex_appwindow = 0x00040000
-            style = ctypes.windll.user32.GetWindowLongW(hwnd, gwl_style)
-            ctypes.windll.user32.SetWindowLongW(
-                hwnd, gwl_style,
-                style | ws_thickframe | ws_minimizebox | ws_maximizebox | ws_sysmenu)
-            ex = ctypes.windll.user32.GetWindowLongW(hwnd, gwl_exstyle)
-            ctypes.windll.user32.SetWindowLongW(hwnd, gwl_exstyle,
-                                                ex | ws_ex_appwindow)
-            window.withdraw()
-            window.after(10, window.deiconify)   # обновить панель задач
+            style = user32.GetWindowLongW(hwnd, gwl_style)
+            style &= ~(ws_thickframe | ws_caption)   # залоченный размер, своя шапка
+            style |= ws_minimizebox | ws_maximizebox | ws_sysmenu
+            user32.SetWindowLongW(hwnd, gwl_style, style)
+            if taskbar:
+                ex = user32.GetWindowLongW(hwnd, gwl_exstyle)
+                user32.SetWindowLongW(hwnd, gwl_exstyle, ex | ws_ex_appwindow)
+                window.withdraw()
+                window.after(10, window.deiconify)   # обновить панель задач
         except Exception:
             pass
 
@@ -2591,6 +2824,9 @@ class App(ctk.CTk):
         super().__init__(fg_color=COLOR_BG)
         self.maximized = False
         self._drag = (0, 0)
+        self._drag_last = None        # ручная детекция двойного клика по панели
+        self._native_drag = False     # перетаскивание уже отдано системе
+        self._minimized_toggle = False
         self._restore_geometry = ""
         self._make_frameless()
 
@@ -2607,8 +2843,10 @@ class App(ctk.CTk):
         self._load_buyers(initial=True)
 
         self.title(APP_TITLE)
-        self.geometry(self._centered_geometry(1360, 860))
-        self.minsize(940, 480)    # логические пиксели: влезает и при масштабе 125%
+        # стартовый размер залочен: ~1450×900 как на макете,
+        # мышью окно не меняется — только «развернуть» на весь экран
+        self.geometry(self._centered_geometry(*self._default_size()))
+        self.minsize(640, 480)    # страховка для крошечных экранов
         self.report_callback_exception = self._on_unhandled_error
         self._set_window_icon()
         load_background(self)
@@ -2620,10 +2858,6 @@ class App(ctk.CTk):
 
         self.add_row()
         self.update_total()
-        # customtkinter при старте на ~1 секунду блокирует размер окна
-        # (min = max = текущий) — повторяем подгонку после снятия блокировки
-        self.after(150, self._fit_height)
-        self.after(1300, self._fit_height)
 
         if self.startup_message is None and self._running_from_temp():
             self.startup_message = (
@@ -2647,23 +2881,68 @@ class App(ctk.CTk):
                 except Exception:
                     pass
 
+    def _default_size(self) -> Tuple[int, int]:
+        """
+        Залоченный размер главного окна: ~1450×900 как на макете,
+        но вписывается в рабочую область любого экрана.
+        """
+        try:
+            _x, _y, avail_w, avail_h = self._work_area()
+            avail_w = self._reverse_window_scaling(avail_w)
+            avail_h = self._reverse_window_scaling(avail_h)
+        except Exception:
+            avail_w, avail_h = 1280, 800
+        width = min(1450, max(940, int(avail_w) - 48))
+        height = min(900, max(560, int(avail_h) - 48))
+        return width, height
+
     def _centered_geometry(self, width: int, height: int) -> str:
         """
-        Центрирует окно и не даёт ему вылезти за экран.
+        Центрирует окно по рабочей области и не даёт ему вылезти за её край.
         ВАЖНО: geometry() у customtkinter сам масштабирует числа (при 125%
         окно растёт), поэтому работаем в «логических» пикселях —
         размеры экрана переводим обратным преобразованием.
         """
         try:
-            screen_w = self._reverse_window_scaling(self.winfo_screenwidth())
-            screen_h = self._reverse_window_scaling(self.winfo_screenheight())
-            width = min(width, screen_w - 24)
-            height = min(height, screen_h - 32)
-            x = max((screen_w - width) // 2, 0)
-            y = max((screen_h - height) // 3, 0)
-            return f"{width}x{height}+{x}+{y}"
+            x0, y0, avail_w, avail_h = self._work_area()
+            avail_w = self._reverse_window_scaling(avail_w)
+            avail_h = self._reverse_window_scaling(avail_h)
+            x0 = self._reverse_window_scaling(x0)
+            y0 = self._reverse_window_scaling(y0)
+            width = min(width, avail_w - 24)
+            height = min(height, avail_h - 32)
+            x = int(x0 + max((avail_w - width) // 2, 0))
+            y = int(y0 + max((avail_h - height) // 3, 0))
+            return f"{int(width)}x{int(height)}+{x}+{y}"
         except Exception:
             return f"{width}x{height}"
+
+    def _valid_restore_geometry(self) -> str:
+        """
+        Геометрия возврата из «разворота»: прежний размер окна,
+        но не вылезает за рабочую область и не меньше минимума.
+        """
+        try:
+            match = re.match(r"^(\d+)x(\d+)([+-]\d+)([+-]\d+)$",
+                             self._restore_geometry or "")
+            if not match:
+                return self._centered_geometry(*self._default_size())
+            width = self._reverse_window_scaling(int(match.group(1)))
+            height = self._reverse_window_scaling(int(match.group(2)))
+            x = self._reverse_window_scaling(int(match.group(3)))
+            y = self._reverse_window_scaling(int(match.group(4)))
+            x0, y0, avail_w, avail_h = self._work_area()
+            avail_w = self._reverse_window_scaling(avail_w)
+            avail_h = self._reverse_window_scaling(avail_h)
+            x0 = self._reverse_window_scaling(x0)
+            y0 = self._reverse_window_scaling(y0)
+            width = max(640, min(int(width), int(avail_w) - 16))
+            height = max(480, min(int(height), int(avail_h) - 16))
+            x = int(min(max(x, x0 + 4), x0 + avail_w - width - 4))
+            y = int(min(max(y, y0 + 4), y0 + avail_h - height - 4))
+            return f"{width}x{height}+{x}+{y}"
+        except Exception:
+            return self._centered_geometry(*self._default_size())
 
     def _on_unhandled_error(self, exc_type, exc_value, _traceback) -> None:
         """Любая неожиданная ошибка не роняет программу."""
@@ -2835,18 +3114,42 @@ class App(ctk.CTk):
             self.overrideredirect(True)
         except Exception:
             pass
-        _install_window_features(self)   # Windows: панель задач, размеры, Alt+F4
+        _install_window_features(self)   # Windows: панель задач, Alt+F4, сворачивание
         try:
             self.protocol("WM_DELETE_WINDOW", self.close_app)
             self.bind("<Alt-F4>", lambda _e: self.close_app(), add=True)
+            self.bind("<Map>", self._on_map, add=True)
         except Exception:
             pass
 
     def start_move(self, event) -> None:
-        """Перетаскивание окна за верхнюю панель."""
-        self._drag = (event.x_root - self.winfo_x(), event.y_root - self.winfo_y())
+        """
+        Нажатие на верхнюю панель: готовим перетаскивание.
+        Два быстрых клика подряд (вручную — работает и через разные виджеты)
+        — разворот окна, как в Windows.
+        """
+        now = time.monotonic()
+        x, y = event.x_root, event.y_root
+        last = self._drag_last
+        self._drag_last = (now, x, y)
+        if (last is not None and now - last[0] <= 0.4
+                and abs(x - last[1]) <= 8 and abs(y - last[2]) <= 8):
+            self._drag_last = None
+            self.toggle_maximize()
+            return
+        self._native_drag = False
+        self._drag = (x - self.winfo_x(), y - self.winfo_y())
 
     def do_move(self, event) -> None:
+        """
+        Перетаскивание окна. На Windows оно отдаётся самой системе —
+        плавно, без лагов; иначе двигаем геометрией сами.
+        """
+        if self._native_drag:
+            return
+        if _begin_native_drag(self):
+            self._native_drag = True
+            return
         x = self._reverse_window_scaling(event.x_root - self._drag[0])
         y = self._reverse_window_scaling(event.y_root - self._drag[1])
         try:
@@ -2857,20 +3160,47 @@ class App(ctk.CTk):
     def minimize_window(self) -> None:
         """
         Сворачивание в панель задач.
-        На Windows используется только iconify: withdraw() прятал бы
-        кнопку окна из панели задач. Фолбэк с withdraw — лишь для систем
-        без оконного менеджера.
+        withdraw() не используется: он прячет кнопку окна из панели задач.
         """
+        if sys.platform.startswith("win"):
+            if _win32_minimize(self):
+                return
+            self._frameless_minimize()
+            return
         try:
             self.iconify()
         except Exception:
             pass
-        if sys.platform.startswith("win"):
-            return
         try:
             self.after(250, self._ensure_minimized)
         except Exception:
             pass
+
+    def _frameless_minimize(self) -> None:
+        """
+        Windows молча игнорирует iconify у overrideredirect-окон.
+        На время сворачивания отдаём окно системе (кнопка в панели задач
+        остаётся), а при возврате снова прячем системную шапку.
+        """
+        self._minimized_toggle = True
+        try:
+            self.overrideredirect(False)
+            self.iconify()
+        except Exception:
+            self._minimized_toggle = False
+
+    def _on_map(self, _event=None) -> None:
+        """Окно вернулось из панели задач — возвращаем свою шапку."""
+        if getattr(self, "_minimized_toggle", False):
+            self._minimized_toggle = False
+            self.after(30, self._reapply_frameless)
+
+    def _reapply_frameless(self) -> None:
+        try:
+            self.overrideredirect(True)
+        except Exception:
+            pass
+        _install_window_features(self)
 
     def _ensure_minimized(self) -> None:
         try:
@@ -3137,30 +3467,8 @@ class App(ctk.CTk):
         primary_button(bar, "Сформировать накладную", self.create_invoice,
                        width=320, height=DS.BTN_H, icon="check").grid(row=0, column=4)
 
-    def _fit_height(self) -> None:
-        """
-        Подгоняет высоту ОКНА под содержимое списка.
-
-        Важно для стабильности при масштабировании:
-        - окно и таблица НИКОГДА не пересоздаются и не перестраиваются;
-        - список управляется сеткой (weight), а не жёсткой высотой;
-        - при развёрнутом окне подгонка не выполняется — никаких скачков.
-        """
-        try:
-            if self.maximized:
-                return
-            self.update_idletasks()
-            rows_h = sum(r.frame.winfo_height() + 2 for r in self.rows) + 12
-            table_real = min(max(rows_h, 64), 8 * 62 + 48)   # 8 строк — дальше прокрутка
-            viewport = self.rows_frame._parent_canvas.winfo_height()
-            fixed = self.winfo_height() - viewport
-            screen_h = self._reverse_window_scaling(self.winfo_screenheight())
-            new_h = min(self._reverse_window_scaling(fixed + table_real), screen_h - 24)
-            current_h = self._reverse_window_scaling(self.winfo_height())
-            if abs(new_h - current_h) > 4:
-                self.geometry(f"{self._current_width}x{int(new_h)}")
-        except Exception:
-            pass
+    # Размер окна залочен (как на макете): высота НЕ подгоняется под строки —
+    # лишние позиции просто прокручиваются внутри списка.
 
     # --- работа со строками ----------------------------------------------
 
@@ -3180,7 +3488,7 @@ class App(ctk.CTk):
             animate_color(row.frame, "fg_color", row._base_bg, steps=5, delay=40)
         except Exception:
             pass
-        self.after(30, self._fit_height)   # окно подстраивается под число строк
+        self.after(30, self._scroll_to_bottom)   # новая строка должна быть видна
         if focus:
             row.focus_product()
             self.after(80, self._scroll_to_bottom)
@@ -3204,7 +3512,6 @@ class App(ctk.CTk):
         if not self.rows:
             self.add_row()
         self.update_total()
-        self.after(30, self._fit_height)
 
     def clear_order(self) -> None:
         has_data = bool(self.buyer_var.get().strip()) or any(not r.is_empty() for r in self.rows)
