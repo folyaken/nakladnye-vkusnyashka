@@ -279,83 +279,21 @@ def _rounded_rect_points(x, y, w, h, r, n=10):
 
 # ============================== фон приложения ==============================
 
-def _wave_band(d, w, h, y_center, amp, periods, phase, color):
-    points = []
-    for x in range(0, w + 1, 16):
-        y = y_center + amp * math.sin(2 * math.pi * periods * x / w + phase)
-        points.append((x, y))
-    points += [(w, h), (0, h)]
-    d.polygon(points, fill=color)
-
-
-def _heart(d, x, y, s, color, width):
-    d.arc([x - s, y - s, x, y], 20, 290, fill=color, width=width)
-    d.arc([x, y - s, x + s, y], 250, 160, fill=color, width=width)
-    d.line([x - s + width // 2, y - s // 4, x, y + s * 0.9], fill=color, width=width)
-    d.line([x + s - width // 2, y - s // 4, x, y + s * 0.9], fill=color, width=width)
-
-
-def _sparkle(d, x, y, s, color):
-    d.polygon([(x, y - s), (x + s // 3, y - s // 3), (x + s, y),
-               (x + s // 3, y + s // 3), (x, y + s), (x - s // 3, y + s // 3),
-               (x - s, y), (x - s // 3, y - s // 3)], fill=color)
-
-
-def _cupcake(d, x, y, s, color, lw):
-    d.polygon([(x - 0.55 * s, y), (x + 0.55 * s, y),
-               (x + 0.38 * s, y + 0.8 * s), (x - 0.38 * s, y + 0.8 * s)],
-              outline=color, width=lw)
-    for k in (-0.22, 0.0, 0.22):
-        d.line([x + k * s, y + 0.06 * s, x + k * s * 0.72, y + 0.74 * s],
-               fill=color, width=lw)
-    d.arc([x - 0.55 * s, y - 0.42 * s, x + 0.55 * s, y + 0.18 * s],
-          185, 355, fill=color, width=lw)
-    d.arc([x - 0.42 * s, y - 0.62 * s, x + 0.42 * s, y + 0.02 * s],
-          185, 355, fill=color, width=lw)
-    d.arc([x - 0.28 * s, y - 0.8 * s, x + 0.28 * s, y - 0.14 * s],
-          185, 355, fill=color, width=lw)
-    d.ellipse([x - 0.11 * s, y - 1.02 * s, x + 0.11 * s, y - 0.8 * s],
-              outline=color, width=lw)
-
-
-def _croissant(d, x, y, s, color, lw):
-    d.arc([x - 0.9 * s, y - 0.75 * s, x + 0.9 * s, y + 0.85 * s],
-          195, 345, fill=color, width=int(lw * 2.6))
-    for ang in (215, 250, 285, 320):
-        a = math.radians(ang)
-        cx, cy = x + 0.9 * s * math.cos(a), y + 0.05 * s + 0.8 * s * math.sin(a)
-        d.line([cx - 0.12 * s, cy - 0.12 * s, cx + 0.12 * s, cy + 0.12 * s],
-               fill=color, width=lw)
-    d.arc([x - 1.12 * s, y + 0.2 * s, x - 0.66 * s, y + 0.66 * s],
-          90, 330, fill=color, width=lw)
-    d.arc([x + 0.66 * s, y + 0.2 * s, x + 1.12 * s, y + 0.66 * s],
-          210, 90, fill=color, width=lw)
-
-
-def make_bg(name, base, waves, doodle):
-    scale = 2
-    w, h = 2560 * scale, 1600 * scale
-    img = Image.new("RGB", (w, h), base)
-    d = ImageDraw.Draw(img, "RGBA")
-    _wave_band(d, w, h, 0.13 * h, 0.045 * h, 1.6, 0.4, waves[0])
-    _wave_band(d, w, h, 0.07 * h, 0.03 * h, 2.2, 2.1, waves[1])
-    _wave_band(d, w, h, 0.88 * h, 0.05 * h, 1.4, 3.4, waves[0])
-    _wave_band(d, w, h, 0.95 * h, 0.035 * h, 2.0, 1.2, waves[1])
-    lw = 5 * scale
-    _cupcake(d, 0.56 * w, 0.13 * h, 0.052 * w, doodle, lw)
-    _cupcake(d, 0.06 * w, 0.72 * h, 0.042 * w, doodle, lw)
-    _cupcake(d, 0.92 * w, 0.32 * h, 0.038 * w, doodle, lw)
-    _croissant(d, 0.13 * w, 0.12 * h, 0.05 * w, doodle, lw)
-    _croissant(d, 0.86 * w, 0.82 * h, 0.045 * w, doodle, lw)
-    _croissant(d, 0.42 * w, 0.9 * h, 0.04 * w, doodle, lw)
-    for x, y, s in ((0.24, 0.32, 34), (0.68, 0.18, 26), (0.5, 0.55, 22),
-                    (0.79, 0.46, 30), (0.2, 0.86, 26), (0.95, 0.6, 22)):
-        _heart(d, x * w, y * h, s * scale, doodle, lw)
-    for x, y, s in ((0.36, 0.2, 26), (0.6, 0.36, 20), (0.15, 0.5, 24),
-                    (0.72, 0.66, 22), (0.44, 0.76, 18), (0.88, 0.16, 22)):
-        _sparkle(d, x * w, y * h, s * scale, doodle)
-    img = img.filter(ImageFilter.GaussianBlur(0.8 * scale))
-    img = img.resize((w // scale, h // scale), Image.LANCZOS)
+def make_bg(name, base, glows):
+    """
+    Фон: глубокий базовый тон + мягкие цветовые свечения (glass-inspired).
+    Свечения рисуются размытыми эллипсами — бережно, без «мыла».
+    """
+    w, h = 2560, 1600
+    img = Image.new("RGBA", (w, h), base + (255,))
+    for cx, cy, radius, color, alpha in glows:
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        x, y, r = cx * w, cy * h, radius
+        d.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=color + (alpha,))
+        layer = layer.filter(ImageFilter.GaussianBlur(r * 0.5))
+        img = Image.alpha_composite(img, layer)
+    img = img.convert("RGB").resize((1600, 1000), Image.LANCZOS)
     img.save(ROOT / name)
 
 
@@ -371,10 +309,18 @@ def main():
             continue
         render_icon(svg).save(ICONS / f"{target}.png")
         made += 1
-    make_bg("bg_light.png", (245, 242, 240),
-            [(247, 237, 241), (240, 231, 235)], (234, 220, 227))
-    make_bg("bg_dark.png", (33, 27, 34),
-            [(39, 32, 41), (50, 40, 49)], (62, 48, 57))
+    # фон тёмной темы: глубокий #151317 + розово-бордовые свечения
+    make_bg("bg_dark.png", (21, 19, 23), [
+        (0.16, 0.10, 620, (217, 76, 145), 30),
+        (0.86, 0.88, 700, (166, 59, 112), 34),
+        (0.55, 0.45, 800, (120, 60, 100), 16),
+    ])
+    # фон светлой темы: молочный фарфор + нежно-розовые свечения
+    make_bg("bg_light.png", (244, 237, 234), [
+        (0.14, 0.08, 560, (232, 160, 192), 70),
+        (0.88, 0.90, 640, (242, 201, 168), 55),
+        (0.50, 0.50, 760, (255, 255, 255), 90),
+    ])
     print(f"иконок Lucide: {made}, фон: bg_light.png, bg_dark.png")
 
 

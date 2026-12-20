@@ -86,90 +86,86 @@ HEAD_FAMILY = "Inter"
 # ==========================================================================
 
 class DS:
-    """Токены дизайн-системы. Светлая палитра — утверждённая,
-    тёмная — собственная гармоничная (графит + слива, розовый акцент)."""
+    """Токены дизайн-системы «Premium Dark / Glass-inspired».
+    Тёмная тема — основная (по референсу), светлая — полноценная
+    альтернатива (молочный фарфор + нежно-розовый)."""
 
-    # --- светлая тема: премиальный минимализм (молочный фон) ---
-    L_BG = "#F6F3EE"            # светлый молочный фон
-    L_CARD = "#FFFFFF"          # белая поверхность-документ
-    L_SURFACE = "#F3F1EC"       # светло-серые внутренние поверхности
-    L_HEADER = "#F3F1EC"        # заголовочные полосы
-    L_TEXT = "#24262B"          # тёмный графитовый текст
-    L_MUTED = "#8A8F98"         # вторичный серый
-    L_ACCENT = "#B8476B"        # ягодно-розовый акцент (точечно!)
-    L_BTN = "#B8476B"           # главная кнопка — сдержанный ягодный
-    L_HOVER = "#9E3A59"
-    L_CREAM = "#F4EDE0"         # немного кремового
-    L_BORDER = "#E7E3DC"        # тонкие границы
-    L_SHADOW_RGB = (90, 80, 66)  # едва заметная тень (только парящим)
-    L_ROW = "#FBF9F6"           # чередование строк таблицы
-    L_DANGER = "#F6EDED"
+    # --- тёмная тема (основная) ---
+    D_BG = "#151317"            # глубокий тёмный фон
+    D_SURFACE = "#1D1A20"       # графитовые поверхности
+    D_CARD = "#242027"          # карточки
+    D_INPUT = "#2B2730"         # поля ввода
+    D_ACCENT = "#D94C91"        # акцент (розово-бордовый)
+    D_ACCENT2 = "#A63B70"       # вторичный акцент
+    D_TEXT = "#F5F0F4"          # основной текст
+    D_MUTED = "#A49AA6"         # вторичный текст
+    D_BORDER = "#39323D"        # тонкие границы
+    D_ROW = "#211D24"           # чередование строк
+    D_CREAM = "#2E2529"         # тёплая кремовая плашка (тёмный вариант)
 
-    # --- тёмная тема: графитовая, сдержанная ---
-    D_BG = "#16171B"
-    D_CARD = "#202226"
-    D_SURFACE = "#2A2C31"
-    D_HEADER = "#26282D"
-    D_TEXT = "#E9EAEC"
-    D_MUTED = "#9BA1A9"
-    D_ACCENT = "#D6739A"
-    D_BTN = "#C55F87"
-    D_HOVER = "#E28CAE"
-    D_CREAM = "#2E2A22"
-    D_BORDER = "#33363C"
-    D_SHADOW_RGB = (0, 0, 0)
-    D_ROW = "#25272C"
-    D_DANGER = "#3A2B2E"
+    # --- светлая тема (фарфор + нежно-розовый) ---
+    L_BG = "#F4EDEA"            # молочный фон
+    L_SURFACE = "#FAF5F3"       # светлые поверхности
+    L_CARD = "#FFFFFF"          # карточки
+    L_INPUT = "#F3EAE8"         # поля ввода
+    L_ACCENT = "#C2417F"        # акцент
+    L_ACCENT2 = "#A63B70"
+    L_TEXT = "#2E2229"          # основной текст
+    L_MUTED = "#98838F"         # вторичный текст
+    L_BORDER = "#E7D7DD"        # границы
+    L_ROW = "#FAF6F5"           # чередование строк
+    L_CREAM = "#F6EBDC"         # кремовая плашка
 
-    # --- типографика (Inter): чёткая иерархия ---
-    SIZE_H1 = 26                # заголовок окна
+    # --- типографика (Inter): выразительная иерархия ---
+    SIZE_H1 = 24                # заголовок в шапке окна
     SIZE_H2 = 17                # заголовки секций
     SIZE_BODY = 16              # основной текст и таблица
-    SIZE_SMALL = 13             # подписи, вторичная информация
+    SIZE_SMALL = 13             # подписи
     SIZE_NUM = 30               # главное число (ИТОГО)
     SIZE_BTN = 16               # текст кнопок
 
-    # --- метрики: единая сетка, шаг 4 px ---
-    R_CARD = 16                 # скругление поверхностей
-    R_BUTTON = 12               # кнопок
-    R_FIELD = 10                # полей ввода
-    R_BADGE = 8                 # бейджей
+    # --- метрики ---
+    R_CARD = 18                 # скругление карточек
+    R_BUTTON = 14               # кнопок
+    R_FIELD = 11                # полей ввода
+    R_BADGE = 9                 # бейджей
     PAD = 20                    # внутренний отступ секций
     GAP = 12                    # поля вокруг документа
-    BTN_H = 46                  # высота основных кнопок
+    BTN_H = 48                  # высота основных кнопок
     BTN_H_S = 42                # высота вторичных кнопок
-    FIELD_H = 46                # высота полей ввода
+    FIELD_H = 48                # высота полей ввода
     ROW_H = 56                  # высота строки таблицы
+    TITLEBAR_H = 54             # высота собственной шапки окна
 
 
 # Все цвета заданы парами (светлая тема, тёмная тема) — customtkinter
 # переключает их сам при смене темы, без перерисовки кода и лишней нагрузки.
 # Премиальный минимализм: молочный фон, белая поверхность-документ,
 # графитовый текст, ягодный акцент — только точечно.
-COLOR_BG = (DS.L_BG, DS.D_BG)               # молочный фон окна
-COLOR_CARD = (DS.L_CARD, DS.D_CARD)         # белая поверхность-документ
-COLOR_INSET = (DS.L_SURFACE, DS.D_SURFACE)  # поля ввода, внутренние поверхности
-COLOR_HEADER = (DS.L_HEADER, DS.D_HEADER)   # заголовочные полосы
-COLOR_TEXT = (DS.L_TEXT, DS.D_TEXT)         # графитовый текст
-COLOR_MUTED = (DS.L_MUTED, DS.D_MUTED)      # вторичный серый
-COLOR_BLUE = (DS.L_ACCENT, DS.D_ACCENT)     # ягодный акцент (точечно!)
-COLOR_BLUE_HOVER = (DS.L_HOVER, DS.D_HOVER)
-COLOR_GREEN = (DS.L_BTN, DS.D_BTN)          # главная кнопка — сдержанный ягодный
-COLOR_GREEN_HOVER = (DS.L_HOVER, DS.D_HOVER)
+COLOR_BG = (DS.L_BG, DS.D_BG)               # фон окна
+COLOR_CARD = (DS.L_CARD, DS.D_CARD)         # карточки
+COLOR_INSET = (DS.L_INPUT, DS.D_INPUT)      # поля ввода, внутренние поверхности
+COLOR_HEADER = (DS.L_ROW, DS.D_ROW)         # заголовочные полосы
+COLOR_TEXT = (DS.L_TEXT, DS.D_TEXT)
+COLOR_MUTED = (DS.L_MUTED, DS.D_MUTED)
+COLOR_BLUE = (DS.L_ACCENT, DS.D_ACCENT)     # акцент
+COLOR_BLUE_HOVER = (DS.L_ACCENT2, DS.D_ACCENT2)
+COLOR_GREEN = (DS.L_ACCENT, DS.D_ACCENT)    # главная кнопка
+COLOR_GREEN_HOVER = (DS.L_ACCENT2, DS.D_ACCENT2)
 COLOR_RED = ("#C24040", "#D06A6A")
 COLOR_RED_HOVER = ("#A52F2F", "#E08080")
 COLOR_GREY = (DS.L_SURFACE, DS.D_SURFACE)   # тихие кнопки
-COLOR_GREY_HOVER = ("#EBE7E1", "#34373D")
-COLOR_BORDER = (DS.L_BORDER, DS.D_BORDER)   # тонкие границы
+COLOR_GREY_HOVER = ("#EDE2E0", "#2A2730")
+COLOR_BORDER = (DS.L_BORDER, DS.D_BORDER)   # границы
 COLOR_HIGHLIGHT = ("#FFFFFF", DS.D_BORDER)  # кромка
-COLOR_SHADOW = ("#E7E3DC", "#0D0E11")       # редкие парящие элементы
+COLOR_SHADOW = ("#D9C7CE", "#0C0B0E")       # редкие парящие элементы
 
-# мягкие заливки: нейтральные и немного тёплого кремового
-COLOR_ACCENT_BG = (DS.L_SURFACE, DS.D_SURFACE)  # бейджи и плашки
-COLOR_WARM = ("#8A7452", "#C8AE82")             # кремовый акцент
-COLOR_WARM_BG = (DS.L_CREAM, DS.D_CREAM)        # кремовая плашка (немного)
-COLOR_ROW_ALT = (DS.L_ROW, DS.D_ROW)            # чередование строк таблицы
-COLOR_DANGER_BG = (DS.L_DANGER, DS.D_DANGER)    # кнопка удаления
+# мягкие заливки и акценты
+COLOR_ACCENT_BG = ("#F7E4EE", "#3A2230")    # бейджи и плашки
+COLOR_WARM = ("#B98A4B", "#D8A868")         # кремовый акцент
+COLOR_WARM_BG = (DS.L_CREAM, DS.D_CREAM)
+COLOR_ROW_ALT = (DS.L_ROW, DS.D_ROW)        # чередование строк
+COLOR_DANGER_BG = ("#F6E7E7", "#3A2226")    # кнопка удаления
 
 # ширина колонок таблицы заказа (в пикселях)
 W_NUM, W_QTY, W_WEIGHT, W_PRICE, W_SUM, W_DEL = 46, 105, 115, 110, 145, 48
@@ -1031,8 +1027,15 @@ class MessageDialog(ctk.CTkToplevel):
 
     def __init__(self, master, title: str, message: str,
                  kind: str = "info", yes_no: bool = False):
-        super().__init__(master, fg_color=COLOR_CARD)
+        super().__init__(master, fg_color=COLOR_BG)
+        try:
+            self.overrideredirect(True)      # своя внешность вместо системной шапки
+        except Exception:
+            pass
         self.result = False
+        self.card = NeuCard(self, corner_radius=20, shadow=True, shadow_offset=6,
+                            fg_color=COLOR_CARD)
+        self.card.pack(padx=12, pady=12)
 
         self.title(title)
         self.resizable(False, False)
@@ -1041,8 +1044,8 @@ class MessageDialog(ctk.CTkToplevel):
 
         symbol, color = self.ICONS.get(kind, self.ICONS["info"])
 
-        body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=28, pady=(26, 10))
+        body = ctk.CTkFrame(self.card, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=28, pady=(24, 10))
 
         ctk.CTkLabel(body, text=symbol, width=52, height=52, corner_radius=26,
                      fg_color=color, text_color="#FFFFFF",
@@ -1055,7 +1058,7 @@ class MessageDialog(ctk.CTkToplevel):
         ctk.CTkLabel(texts, text=message, font=font(16), text_color=COLOR_TEXT,
                      justify="left", anchor="w", wraplength=460).pack(fill="x", pady=(8, 0))
 
-        buttons = ctk.CTkFrame(self, fg_color="transparent")
+        buttons = ctk.CTkFrame(self.card, fg_color="transparent")
         buttons.pack(fill="x", padx=28, pady=(6, 22))
 
         if yes_no:
@@ -1063,10 +1066,7 @@ class MessageDialog(ctk.CTkToplevel):
                              width=135, height=DS.BTN_H).pack(side="right")
             # опасное действие — единственная яркая красная кнопка
             NeuButton(buttons, text="Да, удалить", width=175, height=DS.BTN_H,
-                      font=font(DS.SIZE_BTN, True, head=True),
-                      corner_radius=DS.R_BUTTON, fg_color=COLOR_RED,
-                      hover_color=COLOR_RED_HOVER,
-                      command=self._on_yes).pack(side="right", padx=(0, 12))
+                      style="danger", command=self._on_yes).pack(side="right", padx=(0, 12))
         else:
             soft_button(buttons, "Понятно", self._on_yes,
                         width=180, height=DS.BTN_H, icon="check").pack(side="right")
@@ -1127,16 +1127,23 @@ class InputDialog(ctk.CTkToplevel):
     """Окно с полем ввода: крупное, с кнопками «Добавить» и «Отмена»."""
 
     def __init__(self, master, title: str, message: str, placeholder: str = ""):
-        super().__init__(master, fg_color=COLOR_CARD)
+        super().__init__(master, fg_color=COLOR_BG)
+        try:
+            self.overrideredirect(True)      # своя внешность вместо системной шапки
+        except Exception:
+            pass
         self.value: Optional[str] = None
+        self.card = NeuCard(self, corner_radius=20, shadow=True, shadow_offset=6,
+                            fg_color=COLOR_CARD)
+        self.card.pack(padx=12, pady=12)
 
         self.title(title)
         self.resizable(False, False)
         self.transient(master)
         self.protocol("WM_DELETE_WINDOW", self._on_cancel)
 
-        body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=28, pady=(26, 10))
+        body = ctk.CTkFrame(self.card, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=28, pady=(24, 10))
         ctk.CTkLabel(body, text=title, font=font(19, True), text_color=COLOR_TEXT,
                      justify="left", anchor="w").pack(fill="x")
         ctk.CTkLabel(body, text=message, font=font(16), text_color=COLOR_TEXT,
@@ -1147,7 +1154,7 @@ class InputDialog(ctk.CTkToplevel):
                                   placeholder_text=placeholder)
         self.entry.pack(fill="x")
 
-        buttons = ctk.CTkFrame(self, fg_color="transparent")
+        buttons = ctk.CTkFrame(self.card, fg_color="transparent")
         buttons.pack(fill="x", padx=28, pady=(6, 22))
         secondary_button(buttons, "Отмена", self._on_cancel,
                          width=145, height=DS.BTN_H).pack(side="right")
@@ -1419,44 +1426,65 @@ class NeuCard(ctk.CTkFrame):
 
 class NeuButton(ctk.CTkButton):
     """
-    Кнопка с живой анимацией: плавно подсвечивается при наведении,
-    «продавливается» при нажатии и мягко возвращается обратно.
+    Авторская кнопка: лицо рисуется в PIL (градиент, иконка, текст),
+    hover/press — смена готовых картинок. Поддерживает обе темы
+    (CTkImage хранит светлый и тёмный варианты).
     """
 
-    def __init__(self, master, **kwargs):
-        kwargs.setdefault("hover", False)   # подсветку делаем сами — плавно
-        super().__init__(master, **kwargs)
-        self._base_fg = kwargs.get("fg_color")
-        self._hover_fg = kwargs.get("hover_color") or shade(self._base_fg, 1.05)
+    def __init__(self, master, text: str = "", command=None,
+                 width: int = 180, height: int = DS.BTN_H,
+                 icon: str = None, style: str = "soft", **kwargs):
+        for legacy in ("image", "compound", "font", "corner_radius", "fg_color",
+                       "hover_color", "text_color", "border_width", "border_color",
+                       "hover", "anchor", "justify"):
+            kwargs.pop(legacy, None)
+        self._face_args = (width, height, text, icon, style)
+        self._faces = button_faces(width, height, text, icon, style)
+        super().__init__(master, text="", image=self._faces["normal"],
+                         width=width, height=height, command=command,
+                         hover=False, fg_color="transparent", **kwargs)
+        self._style = style
         self._pressed = False
-        # ВАЖНО: имена методов не должны совпадать с методами CTkButton
-        # (_on_enter/_on_leave/_on_release) — иначе они перекроют обработку клика
-        self.bind("<ButtonPress-1>", self._neu_press, add=True)
-        self.bind("<ButtonRelease-1>", self._neu_release, add=True)
         self.bind("<Enter>", self._neu_enter, add=True)
         self.bind("<Leave>", self._neu_leave, add=True)
+        self.bind("<ButtonPress-1>", self._neu_press, add=True)
+        self.bind("<ButtonRelease-1>", self._neu_release, add=True)
 
-    def _neu_enter(self, _event=None):
-        if not self._pressed:
-            animate_color(self, "fg_color", self._hover_fg)
-
-    def _neu_leave(self, _event=None):
-        self._pressed = False
-        animate_color(self, "fg_color", self._base_fg)
-
-    def _neu_press(self, _event=None):
-        self._pressed = True
+    def _set_face(self, name: str) -> None:
         try:
-            self._anim_gen = getattr(self, "_anim_gen", 0) + 1   # гасим плавность
-            self.configure(fg_color=shade(self._base_fg, 0.80))
+            self.configure(image=self._faces[name])
         except Exception:
             pass
 
+    def set_text(self, text: str) -> None:
+        """Меняет надпись: лицо кнопки перерисовывается (текст вшит в картинку)."""
+        w, _h, _t, icon, style = self._face_args
+        self._face_args = (w, self._face_args[1], text, icon, style)
+        self._faces = button_faces(*self._face_args)
+        self._set_face("normal")
+
+    def set_icon(self, icon: str) -> None:
+        """Меняет иконку (например, □ → ▱ у разворачивания окна)."""
+        w, h, text, _i, style = self._face_args
+        self._face_args = (w, h, text, icon, style)
+        self._faces = button_faces(*self._face_args)
+        self._set_face("normal")
+
+    def _neu_enter(self, _event=None):
+        if not self._pressed:
+            self._set_face("hover")
+
+    def _neu_leave(self, _event=None):
+        self._pressed = False
+        self._set_face("normal")
+
+    def _neu_press(self, _event=None):
+        self._pressed = True
+        self._set_face("press")
+
     def _neu_release(self, _event=None):
         self._pressed = False
-        animate_color(self, "fg_color", self._base_fg)
-
-
+        self._set_face("hover")
 class SuggestBox:
     """
     Живые подсказки под полем: пока человек печатает, список под полем
@@ -1582,67 +1610,204 @@ class SuggestBox:
 # ==========================================================================
 # КОМПОНЕНТЫ ДИЗАЙН-СИСТЕМЫ (переиспользуемые, единые стили)
 # ==========================================================================
+# ==========================================================================
+# КОМПОНЕНТЫ: кнопки-картинки, поля, подписи, бейджи, уведомления
+# ==========================================================================
+
+FACE_CACHE: Dict[tuple, dict] = {}
+
+
+def _draw_face(size_w: int, size_h: int, text: str, icon_name, style: str,
+               state: str, dark: bool) -> "Image.Image":
+    """Рисует лицо кнопки: градиент, граница, иконка, текст."""
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+    scale = 2
+    w, h = size_w * scale, size_h * scale
+    radius = 14 * scale
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    def hex2rgb(value):
+        value = value.lstrip("#")
+        return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+
+    styles = {
+        # (верх, низ, граница, текст, иконка)
+        "primary": ((DS.D_ACCENT, DS.D_ACCENT2) if dark else (DS.L_ACCENT, DS.L_ACCENT2),
+                    None, "#FFFFFF", "#FFFFFF"),
+        "soft": (((DS.D_INPUT, DS.D_CARD) if dark else ("#FFFFFF", DS.L_SURFACE)),
+                 DS.D_BORDER if dark else DS.L_BORDER,
+                 DS.D_TEXT if dark else DS.L_TEXT,
+                 DS.D_ACCENT if dark else DS.L_ACCENT),
+        "ghost": (((DS.D_SURFACE, DS.D_SURFACE) if dark else (DS.L_SURFACE, DS.L_SURFACE)),
+                  DS.D_BORDER if dark else DS.L_BORDER,
+                  DS.D_MUTED if dark else DS.L_MUTED,
+                  DS.D_MUTED if dark else DS.L_MUTED),
+        "cream": (((DS.D_CREAM, DS.D_CREAM) if dark else (DS.L_CREAM, DS.L_CREAM)),
+                  DS.D_BORDER if dark else DS.L_BORDER,
+                  DS.D_TEXT if dark else DS.L_TEXT,
+                  "#D8A868" if dark else "#B98A4B"),
+        "danger": ((("#C24040", "#A52F2F") if dark else ("#C24040", "#A52F2F")),
+                   None, "#FFFFFF", "#FFFFFF"),
+        "danger-quiet": (((DS.D_INPUT, DS.D_INPUT) if dark else ("#F6E7E7", "#F6E7E7")),
+                         DS.D_BORDER if dark else DS.L_BORDER,
+                         "#E08080" if dark else "#C24040",
+                         "#E08080" if dark else "#C24040"),
+        "window": (((DS.D_SURFACE, DS.D_SURFACE) if dark else (DS.L_SURFACE, DS.L_SURFACE)),
+                   None,
+                   DS.D_MUTED if dark else DS.L_MUTED,
+                   DS.D_MUTED if dark else DS.L_MUTED),
+        "window-close": (((DS.D_SURFACE, DS.D_SURFACE) if dark else (DS.L_SURFACE, DS.L_SURFACE)),
+                         None,
+                         DS.D_MUTED if dark else DS.L_MUTED,
+                         DS.D_MUTED if dark else DS.L_MUTED),
+    }
+    (c_top, c_bottom), border, text_color, icon_color = styles.get(style, styles["soft"])
+
+    if style == "window-close" and state in ("hover", "press"):
+        c_top = c_bottom = "#D9483F" if state == "hover" else "#B9372F"
+        text_color = "#FFFFFF"
+    elif state == "hover":
+        c_top, c_bottom = _mix_hex(c_top, "#FFFFFF", 0.10), _mix_hex(c_bottom, "#FFFFFF", 0.10)
+    elif state == "press":
+        c_top, c_bottom = _mix_hex(c_top, "#000000", 0.16), _mix_hex(c_bottom, "#000000", 0.16)
+
+    top, bottom = hex2rgb(c_top), hex2rgb(c_bottom)
+    for y in range(h):
+        t = y / max(h - 1, 1)
+        col = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+        draw.line([(0, y), (w, y)], fill=col + (255,))
+
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=radius, fill=255)
+    face = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    face.paste(img, (0, 0), mask)
+
+    if border:
+        ImageDraw.Draw(face).rounded_rectangle([1, 1, w - 2, h - 2], radius=radius - 1,
+                                               outline=hex2rgb(border) + (160,), width=scale)
+
+    draw = ImageDraw.Draw(face)
+    font_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "fonts", "Inter-SemiBold.ttf")
+    if not os.path.exists(font_path):
+        font_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                 "fonts", "Inter-Bold.ttf")
+    font_px = int((DS.SIZE_BTN - 1 if style in ("soft", "ghost", "cream", "window") else DS.SIZE_BTN) * scale)
+    try:
+        font = ImageFont.truetype(font_path, font_px)
+    except Exception:
+        font = ImageFont.load_default()
+
+    icon_img = None
+    if icon_name:
+        glyph = _load_glyph(icon_name)
+        if glyph is not None:
+            icon_img = _tint_glyph(glyph, icon_color).resize((18 * scale, 18 * scale), Image.LANCZOS)
+
+    text_w = draw.textlength(text, font=font) if text else 0
+    icon_w = 22 * scale if icon_img is not None else 0
+    total = text_w + icon_w
+    x = (w - total) / 2
+    if icon_img is not None:
+        face.paste(icon_img, (int(x), int(h / 2) - 9 * scale), icon_img)
+        x += icon_w
+    if text:
+        draw.text((x, h / 2), text, font=font, fill=hex2rgb(text_color) + (255,), anchor="lm")
+
+    return face.resize((size_w, size_h), Image.LANCZOS)
+
+
+def _mix_hex(a: str, b: str, t: float) -> str:
+    ra, ga, ba = (int(a.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    rb, gb, bb = (int(b.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    return "#%02x%02x%02x" % (round(ra + (rb - ra) * t),
+                              round(ga + (gb - ga) * t),
+                              round(ba + (bb - ba) * t))
+
+
+_GLYPH_CACHE: Dict[str, object] = {}
+
+
+def _load_glyph(name: str):
+    """Белый глиф иконки из icons/ (или собственная отрисовка)."""
+    if name in _GLYPH_CACHE:
+        return _GLYPH_CACHE[name]
+    glyph = None
+    try:
+        from PIL import Image, ImageDraw
+        path = _find_asset(os.path.join("icons", name + ".png"))
+        if path:
+            glyph = Image.open(path).convert("RGBA")
+        elif name in ("maximize", "restore"):
+            glyph = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+            d = ImageDraw.Draw(glyph)
+            if name == "maximize":
+                d.rounded_rectangle([18, 18, 78, 78], radius=8, outline=(255, 255, 255, 255), width=8)
+            else:
+                d.rounded_rectangle([14, 28, 60, 74], radius=6, outline=(255, 255, 255, 255), width=8)
+                d.rounded_rectangle([34, 14, 82, 62], radius=6, outline=(255, 255, 255, 255), width=8)
+    except Exception:
+        glyph = None
+    _GLYPH_CACHE[name] = glyph
+    return glyph
+
+
+def _tint_glyph(glyph, color: str):
+    from PIL import Image
+    solid = Image.new("RGBA", glyph.size, color)
+    solid.putalpha(glyph.getchannel("A"))
+    return solid
+
+
+def button_faces(width: int, height: int, text: str, icon: str, style: str) -> dict:
+    """Готовые лица кнопки для обеих тем и трёх состояний."""
+    key = (width, height, text, icon, style)
+    if key in FACE_CACHE:
+        return FACE_CACHE[key]
+    faces = {}
+    for state in ("normal", "hover", "press"):
+        light = _draw_face(width, height, text, icon, style, state, dark=False)
+        dark = _draw_face(width, height, text, icon, style, state, dark=True)
+        faces[state] = ctk.CTkImage(light_image=light, dark_image=dark,
+                                    size=(width, height))
+    FACE_CACHE[key] = faces
+    return faces
+
 
 def primary_button(master, text: str, command, width: int = 300,
                    height: int = DS.BTN_H, icon: str = None):
-    """ГЛАВНОЕ действие — единственная акцентная кнопка на экране."""
-    image = load_icon(icon, 19, "#FFFFFF", "#FFFFFF") if icon else None
-    extra = {"image": image, "compound": "left"} if image else {}
-    return NeuButton(master, text=f"  {text}" if image else text, **extra,
-                     width=width, height=height,
-                     font=font(DS.SIZE_BTN, True, head=True),
-                     corner_radius=DS.R_BUTTON, fg_color=COLOR_GREEN,
-                     hover_color=COLOR_GREEN_HOVER, command=command)
+    """ГЛАВНОЕ действие — акцентная градиентная кнопка (одна на экране)."""
+    return NeuButton(master, text=text, command=command, width=width,
+                     height=height, icon=icon, style="primary")
 
 
 def soft_button(master, text: str, command, width: int = 170,
                 height: int = DS.BTN_H_S, icon: str = None):
-    """Действие средней важности: светлая заливка, без цвета."""
-    image = load_icon(icon, 18, "#5F646C", "#B4BAC2") if icon else None
-    extra = {"image": image, "compound": "left"} if image else {}
-    return NeuButton(master, text=f"  {text}" if image else text, **extra,
-                     width=width, height=height,
-                     font=font(DS.SIZE_BTN - 1, True, head=True),
-                     corner_radius=DS.R_BUTTON, fg_color=COLOR_GREY,
-                     hover_color=COLOR_GREY_HOVER, text_color=COLOR_TEXT,
-                     command=command)
+    """Действие средней важности: светлая поверхность."""
+    return NeuButton(master, text=text, command=command, width=width,
+                     height=height, icon=icon, style="soft")
 
 
 def secondary_button(master, text: str, command, width: int = 190,
                      height: int = DS.BTN_H_S, icon: str = None):
-    """Тихая кнопка: только граница, не привлекает внимания."""
-    image = load_icon(icon, 18, "#6B7078", "#A6ACB4") if icon else None
-    extra = {"image": image, "compound": "left"} if image else {}
-    return NeuButton(master, text=f"  {text}" if image else text, **extra,
-                     width=width, height=height,
-                     font=font(DS.SIZE_BTN - 1, True, head=True),
-                     corner_radius=DS.R_BUTTON, fg_color=COLOR_CARD,
-                     hover_color=COLOR_GREY_HOVER, text_color=COLOR_MUTED,
-                     border_width=1, border_color=COLOR_BORDER, command=command)
+    """Тихая кнопка: только граница."""
+    return NeuButton(master, text=text, command=command, width=width,
+                     height=height, icon=icon, style="ghost")
 
 
 def cream_button(master, text: str, command, width: int = 235,
                  height: int = DS.BTN_H_S, icon: str = None):
-    """Кремовая кнопка — тёплый, но сдержанный акцент (новый покупатель)."""
-    image = load_icon(icon, 18, "#8A7452", "#C8AE82") if icon else None
-    extra = {"image": image, "compound": "left"} if image else {}
-    return NeuButton(master, text=f"  {text}" if image else text, **extra,
-                     width=width, height=height,
-                     font=font(DS.SIZE_BTN - 1, True, head=True),
-                     corner_radius=DS.R_BUTTON, fg_color=COLOR_WARM_BG,
-                     hover_color=COLOR_GREY_HOVER, text_color=COLOR_WARM,
-                     command=command)
+    """Кремовая кнопка — тёплый акцент."""
+    return NeuButton(master, text=text, command=command, width=width,
+                     height=height, icon=icon, style="cream")
 
 
-def danger_button(master, icon: str, command, size: int = 40):
-    """Опасное действие (удалить) — тихое, краснеет при наведении."""
-    image = load_icon(icon, 17, "#B85454", "#E08080") if icon else None
-    return NeuButton(master, text="" if image else "✕", image=image,
-                     width=size, height=size,
-                     corner_radius=DS.R_BUTTON, fg_color=COLOR_CARD,
-                     hover_color=COLOR_RED, command=command)
-
-
+def danger_button(master, icon: str, command, size: int = 42, style: str = "danger-quiet"):
+    """Опасное действие (удалить / подтвердить удаление)."""
+    return NeuButton(master, text="", command=command, width=size, height=size,
+                     icon=icon, style=style)
 def app_entry(master, var, placeholder: str = "", height: int = DS.FIELD_H,
               width: int = 0, justify: str = "left"):
     """Поле ввода дизайн-системы."""
@@ -1761,34 +1926,22 @@ class OrderRow:
         # живые подсказки: печатаем «мак» — под полем сразу подходящие товары
         self.suggest = SuggestBox(self.product_box, self.product_var,
                                   lambda: self.app.product_names)
-        chevron_img = load_icon("chevron", 18, DS.L_MUTED, DS.D_MUTED)
-        NeuButton(product_cell, text="" if chevron_img else "▾", image=chevron_img,
-                  width=46, height=46, corner_radius=DS.R_FIELD, fg_color=COLOR_INSET,
-                  hover_color=COLOR_GREY_HOVER, text_color=COLOR_MUTED,
-                  border_width=1, border_color=COLOR_BORDER,
-                  command=self.suggest.open).grid(row=0, column=1)
+        NeuButton(product_cell, text="", icon="chevron", width=48, height=46,
+                  style="soft", command=self.suggest.open).grid(row=0, column=1)
 
         # количество: [−] 1 [+]
         self.qty_var = ctk.StringVar(master=app, value="1")
         qty_cell = ctk.CTkFrame(self.frame, fg_color="transparent")
-        minus_img = load_icon("minus", 18, DS.L_ACCENT, DS.D_ACCENT)
-        plus_img = load_icon("plus", 18, DS.L_ACCENT, DS.D_ACCENT)
-        NeuButton(qty_cell, text="" if minus_img else "−", image=minus_img,
-                  width=40, height=42, corner_radius=DS.R_FIELD,
-                  fg_color=COLOR_ACCENT_BG, hover_color=COLOR_GREY_HOVER,
-                  text_color=COLOR_BLUE,
-                  command=lambda: self.step_qty(-1)).grid(row=0, column=0)
+        NeuButton(qty_cell, text="", icon="minus", width=42, height=42,
+                  style="soft", command=lambda: self.step_qty(-1)).grid(row=0, column=0)
         self.qty_entry = ctk.CTkEntry(
             qty_cell, textvariable=self.qty_var, font=font(DS.SIZE_BODY, True),
             justify="center", height=42, width=68, corner_radius=DS.R_FIELD,
             fg_color=COLOR_INSET, border_color=COLOR_BORDER, border_width=1,
         )
         self.qty_entry.grid(row=0, column=1, padx=6)
-        NeuButton(qty_cell, text="" if plus_img else "+", image=plus_img,
-                  width=40, height=42, corner_radius=DS.R_FIELD,
-                  fg_color=COLOR_ACCENT_BG, hover_color=COLOR_GREY_HOVER,
-                  text_color=COLOR_BLUE,
-                  command=lambda: self.step_qty(1)).grid(row=0, column=2)
+        NeuButton(qty_cell, text="", icon="plus", width=42, height=42,
+                  style="soft", command=lambda: self.step_qty(1)).grid(row=0, column=2)
         self.qty_cell = qty_cell
         self.product_cell = product_cell
 
@@ -1951,6 +2104,11 @@ class HistoryWindow(ctk.CTkToplevel):
         self.title("История накладных")
         self.geometry("1020x660")
         self.minsize(780, 500)
+        try:
+            self.overrideredirect(True)      # без системной шапки — своя
+        except Exception:
+            pass
+        _install_window_features(self)
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
@@ -1965,7 +2123,7 @@ class HistoryWindow(ctk.CTkToplevel):
             pass
 
         top = NeuCard(self, corner_radius=DS.R_CARD)
-        top.grid(row=0, column=0, sticky="ew", padx=20, pady=(18, 10))
+        top.grid(row=0, column=0, sticky="ew", padx=14, pady=(14, 10))
         top.grid_columnconfigure(1, weight=1)
         section_header(top, "history", "История накладных",
                        icon_size=22).grid(row=0, column=0, sticky="w")
@@ -1989,6 +2147,20 @@ class HistoryWindow(ctk.CTkToplevel):
         fade_in(self)
 
     # --- список ------------------------------------------------------------
+
+    def _start_move(self, event) -> None:
+        self._drag = (event.x_root - self.winfo_x(), event.y_root - self.winfo_y())
+
+    def _on_move(self, event) -> None:
+        x = self._reverse_window_scaling(event.x_root - self._drag[0])
+        y = self._reverse_window_scaling(event.y_root - self._drag[1])
+        try:
+            self.geometry(f"+{int(x)}+{int(y)}")
+        except Exception:
+            pass
+
+    def _close(self) -> None:
+        fade_out(self, done=self.destroy)
 
     def rebuild(self) -> None:
         for widget in self._items:
@@ -2103,9 +2275,110 @@ class HistoryWindow(ctk.CTkToplevel):
 # ГЛАВНОЕ ОКНО
 # --------------------------------------------------------------------------
 
+class TitleBar(ctk.CTkFrame):
+    """
+    Собственная шапка окна (frameless): логотип, название, подпись,
+    кнопки сворачивания/разворачивания/закрытия и перетаскивание мышью.
+    """
+
+    def __init__(self, app):
+        super().__init__(app, height=DS.TITLEBAR_H, corner_radius=0,
+                         fg_color=COLOR_CARD, border_width=0)
+        self.app = app
+        self.grid_columnconfigure(2, weight=1)
+
+        logo = load_logo_image(34)
+        if logo is not None:
+            ctk.CTkLabel(self, text="", image=logo, width=34, height=34,
+                         fg_color="transparent").grid(row=0, column=0,
+                                                      padx=(16, 10), pady=10)
+        titles = ctk.CTkFrame(self, fg_color="transparent")
+        titles.grid(row=0, column=1, pady=8)
+        ctk.CTkLabel(titles, text="Накладные «Вкусняшка»",
+                     font=font(17, True, head=True), text_color=COLOR_TEXT,
+                     anchor="w").pack(anchor="w")
+        ctk.CTkLabel(titles, text="Пекарня · Система управления накладными",
+                     font=font(11), text_color=COLOR_MUTED, anchor="w"
+                     ).pack(anchor="w")
+
+        # кнопки управления окном
+        self.min_btn = NeuButton(self, text="", icon="minus", width=52, height=34,
+                                 style="window", command=app.minimize_window)
+        self.min_btn.grid(row=0, column=3, padx=2, pady=10)
+        self.max_btn = NeuButton(self, text="", icon="maximize", width=52, height=34,
+                                 style="window", command=app.toggle_maximize)
+        self.max_btn.grid(row=0, column=4, padx=2, pady=10)
+        self.close_btn = NeuButton(self, text="", icon="cross", width=52, height=34,
+                                   style="window-close", command=app.close_app)
+        self.close_btn.grid(row=0, column=5, padx=(2, 10), pady=10)
+
+        # перетаскивание окна за шапку
+        for widget in (self, titles):
+            widget.bind("<Button-1>", self._start_move, add=True)
+            widget.bind("<B1-Motion>", self._on_move, add=True)
+            widget.bind("<Double-Button-1>", lambda _e: app.toggle_maximize(), add=True)
+
+    def _start_move(self, event):
+        self.app.start_move(event)
+
+    def _on_move(self, event):
+        self.app.do_move(event)
+
+    def sync(self) -> None:
+        """Иконка разворачивания: □ когда окно обычное, ▱ когда развёрнуто."""
+        try:
+            self.max_btn.set_icon("restore" if self.app.maximized else "maximize")
+        except Exception:
+            pass
+
+
+# --------------------------------------------------------------------------
+# УПРАВЛЕНИЕ ОКНОМ (frameless: своя шапка, системные функции сохранены)
+# --------------------------------------------------------------------------
+
+def _install_window_features(window) -> None:
+    """
+    Возвращает frameless-окну системные возможности Windows:
+    кнопку в панели задач, изменение размера за границы, Alt+F4.
+    """
+    if not sys.platform.startswith("win"):
+        return
+
+    def fix():
+        try:
+            import ctypes
+            hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
+            if not hwnd:
+                window.after(200, fix)
+                return
+            gwl_style, gwl_exstyle = -16, -20
+            ws_thickframe = 0x00040000
+            ws_minimizebox = 0x00020000
+            ws_maximizebox = 0x00010000
+            ws_sysmenu = 0x00080000
+            ws_ex_appwindow = 0x00040000
+            style = ctypes.windll.user32.GetWindowLongW(hwnd, gwl_style)
+            ctypes.windll.user32.SetWindowLongW(
+                hwnd, gwl_style,
+                style | ws_thickframe | ws_minimizebox | ws_maximizebox | ws_sysmenu)
+            ex = ctypes.windll.user32.GetWindowLongW(hwnd, gwl_exstyle)
+            ctypes.windll.user32.SetWindowLongW(hwnd, gwl_exstyle,
+                                                ex | ws_ex_appwindow)
+            window.withdraw()
+            window.after(10, window.deiconify)   # обновить панель задач
+        except Exception:
+            pass
+
+    window.after(50, fix)
+
+
 class App(ctk.CTk):
     def __init__(self) -> None:
         super().__init__(fg_color=COLOR_BG)
+        self.maximized = False
+        self._drag = (0, 0)
+        self._restore_geometry = ""
+        self._make_frameless()
 
         self.settings = load_settings()
         ctk.set_appearance_mode(self.settings.get("theme", "dark"))   # по умолчанию — тёмная
@@ -2340,6 +2613,70 @@ class App(ctk.CTk):
     def open_history(self) -> None:
         HistoryWindow(self)
 
+    # --- управление собственным окном (frameless) ---------------------------
+
+    def _make_frameless(self) -> None:
+        """Своя шапка окна вместо системной — в едином стиле интерфейса."""
+        try:
+            self.overrideredirect(True)
+        except Exception:
+            pass
+        _install_window_features(self)   # Windows: панель задач, размеры, Alt+F4
+        try:
+            self.protocol("WM_DELETE_WINDOW", self.close_app)
+            self.bind("<Alt-F4>", lambda _e: self.close_app(), add=True)
+        except Exception:
+            pass
+
+    def start_move(self, event) -> None:
+        """Перетаскивание окна за верхнюю панель."""
+        self._drag = (event.x_root - self.winfo_x(), event.y_root - self.winfo_y())
+
+    def do_move(self, event) -> None:
+        x = self._reverse_window_scaling(event.x_root - self._drag[0])
+        y = self._reverse_window_scaling(event.y_root - self._drag[1])
+        try:
+            self.geometry(f"+{int(x)}+{int(y)}")
+        except Exception:
+            pass
+
+    def minimize_window(self) -> None:
+        try:
+            self.iconify()
+        except Exception:
+            pass
+
+    def toggle_maximize(self) -> None:
+        try:
+            if self.maximized:
+                try:
+                    self.attributes("-zoomed", False)
+                except Exception:
+                    pass
+                self.geometry(self._restore_geometry or self._centered_geometry(1360, 860))
+                self.maximized = False
+            else:
+                self._restore_geometry = self.geometry()
+                try:
+                    self.attributes("-zoomed", True)
+                except Exception:
+                    sw = self._reverse_window_scaling(self.winfo_screenwidth())
+                    sh = self._reverse_window_scaling(self.winfo_screenheight())
+                    self.geometry(f"{sw}x{sh}+0+0")
+                self.maximized = True
+        except Exception:
+            pass
+        try:
+            self.title_bar.sync()
+        except Exception:
+            pass
+
+    def close_app(self, _event=None) -> None:
+        try:
+            self.destroy()
+        except Exception:
+            pass
+
     def toggle_theme(self) -> None:
         """
         Светлая ⇄ тёмная тема. Выбор запоминается.
@@ -2361,7 +2698,7 @@ class App(ctk.CTk):
     def _sync_theme_button(self) -> None:
         dark = str(self.settings.get("theme", "dark")).lower() == "dark"
         try:
-            self.theme_button.configure(text=" Светлая тема" if dark else " Тёмная тема")
+            self.theme_button.set_text("Светлая тема" if dark else "Тёмная тема")
         except Exception:
             pass
 
@@ -2376,10 +2713,13 @@ class App(ctk.CTk):
         Весь экран — один белый «лист» на молочном фоне.
         Секции разделены тонкими линиями, высота таблицы адаптивная.
         """
+        self.title_bar = TitleBar(self)
+        self.title_bar.grid(row=0, column=0, sticky="ew")
+
         self.sheet = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=DS.R_CARD,
                                   border_width=1, border_color=COLOR_BORDER)
-        self.sheet.grid(row=0, column=0, sticky="nsew", padx=DS.GAP, pady=DS.GAP)
-        self.grid_rowconfigure(0, weight=1)
+        self.sheet.grid(row=1, column=0, sticky="nsew", padx=DS.GAP, pady=(0, DS.GAP))
+        self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(0, weight=1)
         self.sheet.grid_columnconfigure(0, weight=1)
         self.sheet.grid_rowconfigure(5, weight=1)   # строки заказа — гибкие
@@ -2401,38 +2741,29 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------------
     def _build_header(self) -> None:
-        """Верхняя полоса: логотип, название, рабочие действия."""
+        """Верхняя полоса документа: дата слева, рабочие действия справа
+        (бренд живёт в шапке окна — здесь он не дублируется)."""
         bar = ctk.CTkFrame(self.sheet, fg_color="transparent")
-        bar.grid(row=0, column=0, sticky="ew", padx=DS.PAD, pady=14)
+        bar.grid(row=0, column=0, sticky="ew", padx=DS.PAD, pady=12)
         bar.grid_columnconfigure(1, weight=1)
         self.header_bar = bar
 
-        logo = load_logo_image(50)
-        if logo is not None:
-            chip = ctk.CTkFrame(bar, corner_radius=12, fg_color=COLOR_WARM_BG,
-                                width=58, height=58)
-            chip.grid_propagate(False)
-            ctk.CTkLabel(chip, text="", image=logo, fg_color="transparent",
-                         width=58, height=58).place(relx=0.5, rely=0.5, anchor="center")
-            chip.grid(row=0, column=0, padx=(2, 14))
-
-        titles = ctk.CTkFrame(bar, fg_color="transparent")
-        titles.grid(row=0, column=1, sticky="w")
-        ctk.CTkLabel(titles, text=APP_TITLE, font=font(DS.SIZE_H1, True, head=True),
-                     text_color=COLOR_TEXT, anchor="w").pack(anchor="w")
+        date_box = ctk.CTkFrame(bar, fg_color="transparent")
+        date_box.grid(row=0, column=0, sticky="w")
+        bare_icon(date_box, "calendar", 18, "#D8A868", "#D8A868"
+                  ).grid(row=0, column=0, padx=(2, 8))
         today = datetime.now()
-        ctk.CTkLabel(titles,
-                     text=f"Пекарня «Вкусняшка» · {today.day} "
-                          f"{MONTHS_RU[today.month - 1]} {today.year}",
-                     font=font(DS.SIZE_SMALL), text_color=COLOR_MUTED,
-                     anchor="w").pack(anchor="w", pady=(3, 0))
+        ctk.CTkLabel(date_box,
+                     text=f"{today.day} {MONTHS_RU[today.month - 1]} {today.year}",
+                     font=font(DS.SIZE_BODY, True),
+                     text_color=COLOR_TEXT).grid(row=0, column=1)
 
-        soft_button(bar, "История", self.open_history, width=140,
-                    icon="history").grid(row=0, column=2, padx=(12, 8))
+        soft_button(bar, "История", self.open_history, width=150,
+                    icon="history").grid(row=0, column=2, padx=(10, 8))
         secondary_button(bar, "Обновить товары", self.refresh_files,
-                         width=195, icon="box").grid(row=0, column=3, padx=8)
+                         width=205, icon="box").grid(row=0, column=3, padx=8)
         self.theme_button = secondary_button(bar, "Тёмная тема", self.toggle_theme,
-                                             width=175, icon="palette")
+                                             width=185, icon="palette")
         self.theme_button.grid(row=0, column=4, padx=(8, 2))
         self._sync_theme_button()
 

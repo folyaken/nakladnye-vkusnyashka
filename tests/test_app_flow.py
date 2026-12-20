@@ -152,7 +152,7 @@ class FakeWidget:
 stub = types.ModuleType("customtkinter")
 stub.StringVar = FakeVar
 for cls_name in ("CTk", "CTkToplevel", "CTkFrame", "CTkScrollableFrame", "CTkLabel",
-                 "CTkButton", "CTkEntry", "CTkComboBox", "CTkFont"):
+                 "CTkButton", "CTkEntry", "CTkComboBox", "CTkFont", "CTkImage"):
     setattr(stub, cls_name, type(cls_name, (FakeWidget,), {}))
 stub.set_appearance_mode = lambda *a, **k: None
 stub.set_default_color_theme = lambda *a, **k: None
@@ -204,10 +204,10 @@ check("тень — картинка, а не фрейм 200×200",
       (None, True))
 
 # темы (по умолчанию — тёмная)
-check("кнопка темы при старте", window.theme_button.kwargs["text"].strip(), "Светлая тема")
+check("кнопка темы при старте", window.theme_button._face_args[2], "Светлая тема")
 window.toggle_theme()
 check("тема переключилась на светлую", app.load_settings()["theme"], "light")
-check("текст кнопки сменился", window.theme_button.kwargs["text"].strip(), "Тёмная тема")
+check("текст кнопки сменился", window.theme_button._face_args[2], "Тёмная тема")
 window.toggle_theme()
 check("тема обратно на тёмную", app.load_settings()["theme"], "dark")
 
