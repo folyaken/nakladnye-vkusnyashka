@@ -26,6 +26,18 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QFrame,
 import core
 import theme
 
+def _hover_bg(base: QColor) -> QColor:
+    """Цвет кнопки при наведении: база чуть светлее (никогда не темнее)."""
+    lifted = QColor(
+        int(base.red() + (255 - base.red()) * 0.14),
+        int(base.green() + (255 - base.green()) * 0.14),
+        int(base.blue() + (255 - base.blue()) * 0.14),
+    )
+    if lifted == base:          # белая база (светлая тема) — лёгкий розовый тон
+        return QColor(250, 238, 245)
+    return lifted
+
+
 # фиксированные цвета иконок (не зависят от темы)
 ICON_ACCENT = "#F42B8F"
 ICON_GOLD = "#F5B942"
@@ -405,7 +417,8 @@ class ActionButton(QPushButton):
             painter.translate(-cx, -cy)
 
         if self._kind == "ghost":
-            painter.setBrush(QColor(p["hover"] if hover else p["panel"]))
+            base = QColor(p["panel"])
+            painter.setBrush(_hover_bg(base) if hover else base)
             painter.setPen(QPen(QColor(p["border"]), 1))
         elif self._kind == "primary":
             grad = QLinearGradient(0, 0, 0, self.height())
@@ -430,7 +443,7 @@ class ActionButton(QPushButton):
             painter.setBrush(QColor(p["red"] if hover else Qt.transparent))
             painter.setPen(Qt.NoPen)
         else:  # icon / maximize и пр.
-            painter.setBrush(QColor(p["glass"] if hover else Qt.transparent))
+            painter.setBrush(QColor(255, 255, 255, 30) if hover else Qt.transparent)
             painter.setPen(Qt.NoPen)
         painter.drawRoundedRect(rect, radius, radius)
 
@@ -689,7 +702,8 @@ class NavButton(QPushButton):
             painter.setPen(QPen(QColor(255, 255, 255, 70), 1))
             pix, color = self._pix_on, QColor("#FFFFFF")
         else:
-            painter.setBrush(QColor(p["hover"] if hover else Qt.transparent))
+            painter.setBrush(_hover_bg(QColor(p["panel"])) if hover
+                             else Qt.transparent)
             painter.setPen(Qt.NoPen)
             pix = self._pix_on if hover else self._pix_off
             color = QColor(p["white"] if hover else p["muted"])
