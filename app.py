@@ -914,6 +914,75 @@ def load_icon(name: str, size: int, light_hex: str, dark_hex: str):
     return None
 
 
+# --------------------------------------------------------------------------
+# ИКОНКИ СЛАДОСТЕЙ (assets/sweets/) — образ товара в заказе и подсказках
+# --------------------------------------------------------------------------
+
+SWEET_ICON_KEYWORDS: Tuple[Tuple[str, str], ...] = (
+    ("брауни", "brownie"),
+    ("эклер", "eclair"),
+    ("кольцо", "eclair"),
+    ("трубоч", "roll"),
+    ("рожок", "roll"),
+    ("рулет", "roll"),
+    ("круассан", "croissant"),
+    ("слойк", "puff"),
+    ("слоен", "puff"),
+    ("слоё", "puff"),
+    ("уголки", "puff"),
+    ("шалунья", "puff"),
+    ("бантики", "cookie"),
+    ("печенье", "cookie"),
+    ("полоска", "cookie"),
+    ("язычок", "cookie"),
+    ("косичка", "bun"),
+    ("рогалик", "bun"),
+    ("улитка", "bun"),
+    ("хачапури", "bun"),
+    ("кекс", "cupcake"),
+    ("пирожное", "cake"),
+    ("наполеон", "cake"),
+    ("торт", "cake"),
+    ("пудинг", "pudding"),
+    ("фантазия", "macaron"),
+    ("тути", "macaron"),
+    ("фрути", "macaron"),
+    ("макарон", "macaron"),
+)
+
+
+def sweet_icon_for(product_name: str) -> str:
+    """Подбирает иконку сладости по названию товара (не нашлось — коробка)."""
+    text = (product_name or "").lower()
+    for key, icon in SWEET_ICON_KEYWORDS:
+        if key in text:
+            return icon
+    return "box"
+
+
+_SWEET_CACHE: Dict[tuple, object] = {}
+
+
+def load_sweet_icon(icon_name: str, size: int):
+    """Цветная иконка сладости из assets/sweets/ (одинакова в обеих темах)."""
+    key = (icon_name, size)
+    if key in _SWEET_CACHE:
+        return _SWEET_CACHE[key]
+    try:
+        from PIL import Image
+        from customtkinter import CTkImage
+        asset = _find_asset(os.path.join("assets", "sweets", icon_name + ".png"))
+        if asset:
+            image = Image.open(asset).convert("RGBA")
+            ctk_image = CTkImage(light_image=image, dark_image=image,
+                                 size=(size, size))
+            _SWEET_CACHE[key] = ctk_image
+            return ctk_image
+    except Exception:
+        pass
+    return None
+
+
 def icon_chip(master, icon_name: str, chip_bg, icon_light: str, icon_dark: str,
               size: int = 44, icon_size: int = 22, radius: int = None):
     """Плашка-скруглённый квадрат с иконкой — как на макете. Возвращает плашку."""
@@ -1524,11 +1593,13 @@ class SuggestBox:
 
     MAX_ITEMS = 8
 
-    def __init__(self, entry, var, values_provider, on_pick=None):
+    def __init__(self, entry, var, values_provider, on_pick=None,
+                 icon_provider=None):
         self.entry = entry
         self.var = var
         self.provider = values_provider
         self.on_pick = on_pick
+        self.icon_provider = icon_provider
         self.top = None
         self._keep_open = False
         self._buttons: List[object] = []
@@ -1577,11 +1648,20 @@ class SuggestBox:
         self._buttons = []
 
         for value in matches[: self.MAX_ITEMS]:
+            image = None
+            if self.icon_provider is not None:
+                try:
+                    image = load_sweet_icon(self.icon_provider(value), 22)
+                except Exception:
+                    image = None
+            extra = {"image": image, "compound": "left"} if image is not None else {}
             button = ctk.CTkButton(
                 self._panel, text=value, anchor="w", height=36, corner_radius=9,
                 fg_color=COLOR_CARD, hover_color=COLOR_ACCENT_BG,
                 text_color=COLOR_TEXT, font=font(15),
-                command=lambda v=value: self._pick(v))
+                command=lambda v=value: self._pick(v), **extra)
+            if image is not None:
+                button.image = image   # от сборки мусора
             button.pack(fill="x", padx=7, pady=3)
             self._buttons.append(button)
 
@@ -1985,23 +2065,27 @@ class OrderRow:
                                          text_color="#FFFFFF",
                                          font=font(DS.SIZE_SMALL + 1, True, head=True))
 
-        # товар: поле + стрелочка со списком подсказок
+        # товар: иконка сладости + поле + стрелочка со списком подсказок
         self.product_var = ctk.StringVar(master=app, value="")
         product_cell = ctk.CTkFrame(self.frame, fg_color="transparent")
-        product_cell.grid_columnconfigure(0, weight=1)
+        product_cell.grid_columnconfigure(1, weight=1)
+        self.sweet_label = ctk.CTkLabel(product_cell, text="", width=38, height=38,
+                                        fg_color="transparent")
+        self.sweet_label.grid(row=0, column=0, padx=(0, 2))
         self.product_box = ctk.CTkEntry(
             product_cell, textvariable=self.product_var, font=font(DS.SIZE_BODY),
             height=46, corner_radius=DS.R_FIELD, fg_color=COLOR_INSET,
             border_color=COLOR_BORDER, border_width=1,
         )
-        self.product_box.grid(row=0, column=0, sticky="ew")
+        self.product_box.grid(row=0, column=1, sticky="ew")
         attach_placeholder(self.product_box, self.product_var,
                            "Начните вводить название товара…")
         # живые подсказки: печатаем «мак» — под полем сразу подходящие товары
         self.suggest = SuggestBox(self.product_box, self.product_var,
-                                  lambda: self.app.product_names)
+                                  lambda: self.app.product_names,
+                                  icon_provider=sweet_icon_for)
         NeuButton(product_cell, text="", icon="chevron", width=48, height=46,
-                  style="soft", command=self.suggest.open).grid(row=0, column=1)
+                  style="soft", command=self.suggest.open).grid(row=0, column=2)
 
         # количество: [−] 1 [+]
         self.qty_var = ctk.StringVar(master=app, value="1")
@@ -2079,9 +2163,9 @@ class OrderRow:
         self.number_label.configure(text=str(index + 1))
 
     def destroy(self) -> None:
-        for widget in (self.number_label, self.product_cell, self.qty_cell,
-                       self.weight_label, self.price_label, self.sum_label,
-                       self.delete_button, self.frame):
+        for widget in (self.number_label, self.sweet_label, self.product_cell,
+                       self.qty_cell, self.weight_label, self.price_label,
+                       self.sum_label, self.delete_button, self.frame):
             widget.destroy()
 
     def remove(self) -> None:
@@ -2162,6 +2246,12 @@ class OrderRow:
             self.line_weight = (round(product.weight * quantity, 3)
                                 if product.weight > 0 else None)
             self.sum_label.configure(text=format_money(self.total), text_color=COLOR_TEXT)
+
+        # иконка сладости следует за названием товара
+        sweet = load_sweet_icon(sweet_icon_for(self.product_var.get()), 30)
+        if sweet is not None:
+            self.sweet_label.configure(image=sweet)
+            self.sweet_label.image = sweet   # от сборки мусора
 
 
 # --------------------------------------------------------------------------
@@ -2264,7 +2354,7 @@ class HistoryWindow(ctk.CTkToplevel):
         self.search_var = ctk.StringVar(master=self, value="")
         self.search_var.trace_add("write", lambda *_args: self.rebuild())
         app_entry(search_row, self.search_var,
-                  placeholder="Поиск по магазину или номеру",
+                  placeholder="Поиск по магазину, товару, дате или номеру",
                   height=46).grid(row=0, column=0, sticky="ew")
         self.count_label = ctk.CTkLabel(search_row, text="", width=150,
                                         font=font(DS.SIZE_SMALL),
@@ -2357,10 +2447,29 @@ class HistoryWindow(ctk.CTkToplevel):
 
     @staticmethod
     def _matches(record: dict, query: str) -> bool:
+        """Поиск по магазину, номеру, товарам, дате и сумме."""
         if not query:
             return True
-        buyer = str(record.get("buyer", "")).lower()
-        return query in buyer or query in str(record.get("number", ""))
+        if query in str(record.get("buyer", "")).lower():
+            return True
+        if query in str(record.get("number", "")):
+            return True
+        for line in record.get("lines") or []:
+            if query in str(line.get("name", "")).lower():
+                return True
+        try:
+            total = float(record.get("total", 0) or 0)
+        except (TypeError, ValueError):
+            total = 0.0
+        if query in format_money(total) or query in str(total):
+            return True
+        date = _record_date(record)
+        for text in (date.strftime("%d.%m.%Y"), date.strftime("%Y-%m-%d"),
+                     MONTHS_RU[date.month - 1].lower(),
+                     WEEKDAYS_RU[date.weekday()].lower()):
+            if query in text:
+                return True
+        return False
 
     def _add(self, widget):
         self._items.append(widget)
