@@ -36,11 +36,9 @@ jobs:
         run: >
           python -m PyInstaller --onefile --noconsole --clean
           --icon "logo.ico"
-          --collect-all customtkinter
           --add-data "logo.png;." --add-data "logo.ico;."
           --add-data "icons;icons" --add-data "fonts;fonts"
-          --add-data "assets/sweets;assets/sweets"
-          --add-data "bg_light.png;." --add-data "bg_dark.png;."
+          --add-data "assets;assets"
           --name "Накладные" app.py
 
       - name: Сборка пакета для мамы

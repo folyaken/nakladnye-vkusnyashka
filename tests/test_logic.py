@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-Проверка логики app.py без графики (customtkinter подменяется заглушкой).
+Проверка бизнес-логики core.py без графики (миграция на PySide).
 Запуск: python tests/test_logic.py
 """
-import importlib.util
 import os
 import shutil
 import sys
 import tempfile
-import types
 from datetime import datetime
 from pathlib import Path
 
@@ -20,33 +18,11 @@ if hasattr(sys.stdout, "reconfigure"):
 
 ROOT = Path(__file__).resolve().parents[1]
 TMP = Path(tempfile.mkdtemp(prefix="nakladnye_test_"))
+sys.path.insert(0, str(ROOT))
+import core as app  # noqa: E402
 
-# --- заглушка вместо customtkinter ----------------------------------------
-stub = types.ModuleType("customtkinter")
-
-
-class _Dummy:
-    def __init__(self, *a, **k):
-        pass
-
-    def __getattr__(self, item):
-        return lambda *a, **k: None
-
-
-def _getattr(attr):
-    if attr.startswith("__"):
-        raise AttributeError(attr)
-    return type(attr, (_Dummy,), {})
-
-
-stub.__getattr__ = _getattr
-sys.modules["customtkinter"] = stub
-
-shutil.copy2(ROOT / "app.py", TMP / "app.py")
-spec = importlib.util.spec_from_file_location("app", TMP / "app.py")
-app = importlib.util.module_from_spec(spec)
-sys.modules["app"] = app
-spec.loader.exec_module(app)
+# изоляция: файлы настроек и истории пишем во временную папку
+app.app_folder = lambda: str(TMP)
 
 ok = True
 

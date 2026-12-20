@@ -1,0 +1,1152 @@
+# -*- coding: utf-8 -*-
+"""
+pages.py — страницы «Накладные Вкусняшка» (PySide6).
+
+Страницы: Накладная (по макету), История, Товары, Покупатели, Настройки.
+Бизнес-логика — core.py; стили — theme.py; виджеты — widgets.py.
+"""
+from __future__ import annotations
+
+import os
+from datetime import datetime
+from typing import Callable, List, Optional, Tuple
+
+from PySide6.QtCore import QDate, QEvent, QObject, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCalendarWidget,
+                               QComboBox, QCompleter, QFrame, QHBoxLayout,
+                               QHeaderView, QInputDialog, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QMenu, QMessageBox,
+                               QPushButton, QScrollArea, QSpinBox, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
+
+import core
+import theme
+import widgets
+from widgets import (Badge, ChipIcon, FieldComboBox, StatusDot, StatCard,
+                     ghost_button, icon_button, pill_button, primary_button,
+                     set_button_icon, set_glow, style_field, tinted_icon)
+
+# иконки сладостей (из v2.3.0) — образ товара в строках и подсказках
+SWEET_ICON_KEYWORDS: Tuple[Tuple[str, str], ...] = (
+    ("брауни", "brownie"), ("эклер", "eclair"), ("кольцо", "eclair"),
+    ("трубоч", "roll"), ("рожок", "roll"), ("рулет", "roll"),
+    ("круассан", "croissant"), ("слойк", "puff"), ("слоен", "puff"),
+    ("слоё", "puff"), ("уголки", "puff"), ("шалунья", "puff"),
+    ("бантики", "cookie"), ("печенье", "cookie"), ("полоска", "cookie"),
+    ("язычок", "cookie"), ("косичка", "bun"), ("рогалик", "bun"),
+    ("улитка", "bun"), ("хачапури", "bun"), ("кекс", "cupcake"),
+    ("пирожное", "cake"), ("наполеон", "cake"), ("торт", "cake"),
+    ("пудинг", "pudding"), ("фантазия", "macaron"), ("тути", "macaron"),
+    ("фрути", "macaron"), ("макарон", "macaron"),
+)
+
+
+def sweet_icon_for(product_name: str) -> str:
+    text = (product_name or "").lower()
+    for key, icon in SWEET_ICON_KEYWORDS:
+        if key in text:
+            return icon
+    return "box"
+
+
+_SWEET_PIX = {}
+
+
+def sweet_pixmap(icon: str, size: int = 30) -> QPixmap:
+    key = (icon, size)
+    if key not in _SWEET_PIX:
+        path = core.resource_path(os.path.join("assets", "sweets", icon + ".png"))
+        if not os.path.exists(path):
+            path = core.external_path(os.path.join("assets", "sweets", icon + ".png"))
+        pix = QPixmap(path)
+        if pix.isNull():
+            return QPixmap()
+        _SWEET_PIX[key] = pix.scaled(size, size, Qt.KeepAspectRatio,
+                                     Qt.SmoothTransformation)
+    return _SWEET_PIX[key]
+
+
+# ------------------------------------------------------------- диалоги
+
+def show_message(parent, title: str, text: str, kind: str = "info") -> None:
+    box = QMessageBox(parent)
+    box.setWindowTitle(title)
+    box.setText(text)
+    if kind == "error":
+        box.setIcon(QMessageBox.Critical)
+    elif kind == "warning":
+        box.setIcon(QMessageBox.Warning)
+    else:
+        box.setIcon(QMessageBox.Information)
+    box.exec()
+
+
+def ask_yes_no(parent, title: str, text: str) -> bool:
+    box = QMessageBox(parent)
+    box.setWindowTitle(title)
+    box.setText(text)
+    box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+    box.setDefaultButton(QMessageBox.Yes)
+    return box.exec() == QMessageBox.Yes
+
+
+def ask_text(parent, title: str, label: str, default: str = "") -> Optional[str]:
+    text, ok = QInputDialog.getText(parent, title, label, QLineEdit.Normal, default)
+    return " ".join(text.split()) if ok and text.strip() else None
+
+
+# ------------------------------------------------------------- поиск
+
+class SearchField(QLineEdit):
+    """Поле поиска с лупой слева (как на макете)."""
+
+    def __init__(self, placeholder: str = "", parent=None):
+        super().__init__(parent)
+        style_field(self, placeholder)
+        self.setTextMargins(42, 0, 12, 0)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        icon = tinted_icon("search", widgets.ICON_ACCENT, 16)
+        if not icon.isNull():
+            painter.drawPixmap(14, (self.height() - 16) // 2, icon)
+
+
+# ------------------------------------------------------------- строка заказа
+
+class OrderRow(QWidget):
+    """Строка заказа: сладость + товар + количество + вес + цена + сумма."""
+
+    enter_pressed = Signal()
+
+    def __init__(self, products: List[core.Product], parent=None):
+        super().__init__(parent)
+        self.setObjectName("orderRow")
+        self.setAttribute(Qt.WA_Hover, True)
+        self.products = products
+        self.line_weight: Optional[float] = None
+        self.total = 0.0
+        self.price: Optional[float] = None
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(10)
+
+        self.num = widgets.NumBadge("1")
+        layout.addWidget(self.num)
+
+        self.sweet = QLabel()
+        self.sweet.setFixedSize(32, 32)
+        layout.addWidget(self.sweet)
+
+        self.product = FieldComboBox()
+        self.product.addItems([p.name for p in products])
+        self.product.setPlaceholderText("Начните вводить название товара…")
+        layout.addWidget(self.product, 1)
+
+        self.qty = QLineEdit("1")
+        self.qty.setAlignment(Qt.AlignCenter)
+        self.qty.setFixedWidth(110)
+        style_field(self.qty)
+        layout.addWidget(self.qty)
+
+        self.weight = QLabel("—")
+        self.weight.setFixedWidth(110)
+        self.weight.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        layout.addWidget(self.weight)
+
+        self.price_label = QLabel("—")
+        self.price_label.setFixedWidth(110)
+        self.price_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        layout.addWidget(self.price_label)
+
+        self.sum_label = QLabel("—")
+        self.sum_label.setFixedWidth(140)
+        self.sum_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.sum_label.setStyleSheet("font-weight: 700;")
+        layout.addWidget(self.sum_label)
+
+        self.delete_btn = icon_button("cross", "#E5484D", 16, tip="Удалить строку")
+        self.delete_btn.setFixedSize(38, 38)
+        del_box = QWidget()
+        del_box.setFixedWidth(76)
+        del_layout = QHBoxLayout(del_box)
+        del_layout.setContentsMargins(0, 0, 0, 0)
+        del_layout.addStretch(1)
+        del_layout.addWidget(self.delete_btn)
+        layout.addWidget(del_box)
+
+        self.product.currentTextChanged.connect(self._on_change)
+        self.qty.textChanged.connect(self._on_change)
+        self.qty.returnPressed.connect(self.enter_pressed.emit)
+        if self.product.lineEdit() is not None:
+            self.product.lineEdit().returnPressed.connect(self.enter_pressed.emit)
+        self.recalculate()
+
+    # --- данные ---------------------------------------------------------
+
+    def set_number(self, index: int) -> None:
+        self.num.setText(str(index))
+
+    def product_text(self) -> str:
+        return self.product.currentText().strip()
+
+    def quantity(self) -> Optional[float]:
+        value = core.parse_number(self.qty.text())
+        if value is None or value <= 0:
+            return None
+        return round(value, 3)
+
+    def is_empty(self) -> bool:
+        return not self.product_text()
+
+    def resolve_product(self) -> Optional[core.Product]:
+        return core.resolve_product(self.products, self.product_text())
+
+    # --- пересчёт --------------------------------------------------------
+
+    def _on_change(self, *_args) -> None:
+        self.recalculate()
+
+    def recalculate(self) -> None:
+        product = self.resolve_product()
+        quantity = self.quantity()
+        self.sweet.setPixmap(sweet_pixmap(sweet_icon_for(self.product_text()), 30))
+
+        if product is None:
+            self.price = None
+            self.line_weight = None
+            self.price_label.setText("—")
+            self.weight.setText("—")
+        else:
+            self.price = product.price
+            self.price_label.setText(core.format_money(product.price))
+            self.weight.setText(core.format_weight(product.weight, suffix=True)
+                                if product.weight > 0 else "—")
+
+        if product is None or quantity is None:
+            self.total = 0.0
+            self.line_weight = None
+            self.sum_label.setText("—")
+        else:
+            self.total = round(product.price * quantity, 2)
+            self.line_weight = (round(product.weight * quantity, 3)
+                                if product.weight > 0 else None)
+            self.sum_label.setText(core.format_money(self.total))
+
+
+# ------------------------------------------------------------- страница заказа
+
+class InvoicePage(QWidget):
+    """Главная страница: заказ, статистика, итоги (по макету)."""
+
+    navigate = Signal(str)
+
+    COLS = ((28, "№"), (32, ""), (0, "Товар"), (110, "Количество"),
+            (110, "Вес 1 шт"), (110, "Цена"), (140, "Сумма"), (76, "Действия"))
+
+    def __init__(self, settings: dict, parent=None):
+        super().__init__(parent)
+        self.settings = settings
+        self.products: List[core.Product] = []
+        self.rows: List[OrderRow] = []
+        self.invoice_date = QDate.currentDate()
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 12, 16, 12)
+        root.setSpacing(12)
+
+        root.addLayout(self._build_cards())
+        self.panel = self._build_panel()
+        root.addWidget(self.panel, 1)
+        root.addLayout(self._build_bottom())
+
+        self.reload_catalog(initial=True)
+        self._refresh_buyers()
+        self._setup_search()
+        self.refresh_stats()
+
+    # --- верхние карточки -------------------------------------------------
+
+    def _build_cards(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(12)
+
+        self.date_card = QFrame()
+        self.date_card.setObjectName("card")
+        date_box = QHBoxLayout(self.date_card)
+        date_box.setContentsMargins(16, 12, 14, 12)
+        date_box.setSpacing(12)
+        date_box.addWidget(ChipIcon("calendar", size=42, glyph=20, mode="accent"))
+        self.date_label = QLabel(self._date_text())
+        self.date_label.setStyleSheet("font-weight: 700; font-size: 15px;")
+        date_box.addWidget(self.date_label, 1)
+        chev = QLabel()
+        chev.setPixmap(tinted_icon("chevron", widgets.ICON_MUTED, 14))
+        date_box.addWidget(chev)
+        self.date_card.setFixedWidth(292)
+        self.date_card.mousePressEvent = self._pick_date  # type: ignore[assignment]
+        row.addWidget(self.date_card)
+
+        self.buyer_card = QFrame()
+        self.buyer_card.setObjectName("card")
+        buyer_box = QHBoxLayout(self.buyer_card)
+        buyer_box.setContentsMargins(16, 10, 16, 10)
+        buyer_box.setSpacing(12)
+        buyer_box.addWidget(ChipIcon("person", size=42, glyph=20, mode="accent"))
+        buyer_col = QVBoxLayout()
+        buyer_col.setSpacing(2)
+        caption = QLabel("Покупатель")
+        caption.setObjectName("statLabel")
+        buyer_col.addWidget(caption)
+        self.buyer = FieldComboBox()
+        self.buyer.setPlaceholderText("Выберите покупателя…")
+        self.buyer.setMinimumHeight(38)
+        buyer_col.addWidget(self.buyer)
+        buyer_box.addLayout(buyer_col, 1)
+        buyers_btn = icon_button("docs", widgets.ICON_ACCENT, 18,
+                                 tip="Справочник покупателей")
+        buyers_btn.clicked.connect(lambda: self.navigate.emit("buyers"))
+        buyer_box.addWidget(buyers_btn)
+        row.addWidget(self.buyer_card, 1)
+
+        self.stat_orders = StatCard("box", "Заказов сегодня")
+        self.stat_revenue = StatCard("coins", "Выручка сегодня", widgets.ICON_GOLD)
+        self.stat_stock = StatCard("scale", "Товаров в наличии")
+        self.stat_stock.setCursor(Qt.PointingHandCursor)
+        self.stat_stock.setToolTip("Открыть справочник товаров")
+        self.stat_stock.mousePressEvent = lambda _e: self.navigate.emit("products")
+        for card in (self.stat_orders, self.stat_revenue, self.stat_stock):
+            card.setFixedWidth(215)
+            row.addWidget(card)
+        return row
+
+    def _date_text(self) -> str:
+        d = self.invoice_date
+        return f"{d.day()} {core.MONTHS_RU[d.month() - 1]} {d.year()}"
+
+    def _pick_date(self, event=None) -> None:
+        menu = QMenu(self)
+        cal = QCalendarWidget()
+        cal.setSelectedDate(self.invoice_date)
+        cal.setGridVisible(True)
+        action = QWidgetActionCompat(menu, cal)
+        menu.addAction(action)
+        cal.clicked.connect(lambda _d: menu.close())
+        menu.exec(self.date_card.mapToGlobal(self.date_card.rect().bottomLeft()))
+        picked = cal.selectedDate()
+        self.invoice_date = picked
+        self.date_label.setText(self._date_text())
+
+    # --- панель заказа ----------------------------------------------------
+
+    def _build_panel(self) -> QFrame:
+        panel = PanelCard()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(12)
+
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        head.addWidget(ChipIcon("cart", size=40, glyph=20, mode="accent"))
+        title = QLabel("Товары в заказе")
+        title.setObjectName("h2")
+        head.addWidget(title)
+        self.count_badge = Badge("0 позиций")
+        head.addWidget(self.count_badge)
+        head.addStretch(1)
+
+        self.search = SearchField("Поиск по товарам…")
+        self.search.setFixedWidth(320)
+        head.addWidget(self.search)
+        self.add_btn = pill_button("Добавить товар", "plus")
+        head.addWidget(self.add_btn)
+        layout.addLayout(head)
+
+        columns = QHBoxLayout()
+        columns.setSpacing(10)
+        columns.setContentsMargins(10, 0, 10, 0)
+        for width, text in self.COLS:
+            label = QLabel(text)
+            label.setObjectName("thead" if text == "Действия" else "theadLine")
+            if width:
+                label.setFixedWidth(width)
+            else:
+                label.setMinimumWidth(120)
+            if text != "Товар":
+                label.setAlignment(Qt.AlignCenter)
+            columns.addWidget(label, 1 if width == 0 else 0)
+        layout.addLayout(columns)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setStyleSheet("background: transparent;")
+        self.rows_widget = QWidget()
+        self.rows_widget.setStyleSheet("background: transparent;")
+        self.rows_layout = QVBoxLayout(self.rows_widget)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setSpacing(0)
+        self.rows_layout.addStretch(1)
+        self.scroll.setWidget(self.rows_widget)
+        layout.addWidget(self.scroll, 1)
+
+        self.empty_state = QWidget()
+        empty_box = QVBoxLayout(self.empty_state)
+        empty_box.setAlignment(Qt.AlignCenter)
+        empty_box.setSpacing(8)
+        pic = QLabel()
+        pix = QPixmap(core.resource_path(os.path.join("assets", "ui", "cupcake_neon.png")))
+        if pix.isNull():
+            pix = QPixmap(core.external_path(os.path.join("assets", "ui", "cupcake_neon.png")))
+        pic.setPixmap(pix.scaled(230, 230, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        pic.setAlignment(Qt.AlignCenter)
+        empty_box.addWidget(pic)
+        empty_title = QLabel("Добавьте товары в заказ")
+        empty_title.setObjectName("emptyTitle")
+        empty_title.setAlignment(Qt.AlignCenter)
+        empty_box.addWidget(empty_title)
+        empty_hint = QLabel("Используйте поиск или кнопку «Добавить товар»")
+        empty_hint.setObjectName("emptyHint")
+        empty_hint.setAlignment(Qt.AlignCenter)
+        empty_box.addWidget(empty_hint)
+        self.rows_layout.insertWidget(0, self.empty_state)
+
+        self.add_btn.clicked.connect(lambda: self.add_row(focus=True))
+        return panel
+
+    def _build_bottom(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(12)
+
+        self.total_goods = StatCard("box", "Итого товаров")
+        self.total_goods.setObjectName("totalsCard")
+        self.total_weight = StatCard("scale", "Общий вес")
+        self.total_weight.setObjectName("totalsCard")
+        self.total_sum = StatCard("coins", "Итого к оплате", widgets.ICON_GOLD)
+        self.total_sum.setObjectName("totalsCard")
+        for card in (self.total_goods, self.total_weight, self.total_sum):
+            card.setFixedWidth(215)
+            row.addWidget(card)
+        row.addStretch(1)
+
+        self.clear_btn = ghost_button("Очистить\nзаказ", "refresh")
+        self.clear_btn.setFixedSize(150, 64)
+        self.print_btn = ghost_button("Печать\nнакладной", "printer")
+        self.print_btn.setFixedSize(150, 64)
+        self.submit_btn = primary_button("Сформировать\nнакладную", "check")
+        self.submit_btn.setFixedSize(210, 64)
+        row.addWidget(self.clear_btn)
+        row.addWidget(self.print_btn)
+        row.addWidget(self.submit_btn)
+
+        self.clear_btn.clicked.connect(self.clear_order)
+        self.print_btn.clicked.connect(self.print_draft)
+        self.submit_btn.clicked.connect(self.create_invoice)
+        return row
+
+    # --- строки заказа ----------------------------------------------------
+
+    def add_row(self, focus: bool = False, product: str = "",
+                qty: str = "1") -> OrderRow:
+        if focus and not product and self.rows and self.rows[-1].is_empty():
+            self._set_empty_state(False)
+            self.rows[-1].setVisible(True)
+            self.rows[-1].product.setFocus()
+            self._scroll_to_bottom()
+            return self.rows[-1]
+        row = OrderRow(self.products, self.rows_widget)
+        if product:
+            row.product.setCurrentText(product)
+        row.qty.setText(qty)
+        row.delete_btn.clicked.connect(lambda: self.remove_row(row))
+        row.enter_pressed.connect(lambda: self.add_row(focus=True))
+        self.rows.append(row)
+        self.rows_layout.insertWidget(self.rows_layout.count() - 1, row)
+        self._renumber()
+        self.update_totals()
+        if focus:
+            row.product.setFocus()
+            self._scroll_to_bottom()
+        return row
+
+    def remove_row(self, row: OrderRow) -> None:
+        if row not in self.rows:
+            return
+        self.rows.remove(row)
+        row.setParent(None)
+        row.deleteLater()
+        self._renumber()
+        self.update_totals()
+
+    def _renumber(self) -> None:
+        for index, row in enumerate(self.rows, start=1):
+            row.set_number(index)
+
+    def _scroll_to_bottom(self) -> None:
+        bar = self.scroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def snapshot(self) -> List[Tuple[str, str]]:
+        return [(row.product_text(), row.qty.text()) for row in self.rows
+                if not row.is_empty() or row.qty.text() != "1"]
+
+    def restore(self, data: List[Tuple[str, str]]) -> None:
+        for row in list(self.rows):
+            row.setParent(None)
+            row.deleteLater()
+        self.rows.clear()
+        for product, qty in data:
+            self.add_row(product=product, qty=qty)
+        self.update_totals()
+
+    # --- поиск -------------------------------------------------------------
+
+    def _setup_search(self) -> None:
+        self.search_completer = QCompleter([p.name for p in self.products], self.search)
+        self.search_completer.setCaseSensitivity(Qt.CaseInsensitive)
+        self.search_completer.setCompletionMode(QCompleter.PopupCompletion)
+        self.search_completer.popup().setObjectName("suggestions")
+        self.search_completer.activated.connect(self._pick_product)
+        self.search.setCompleter(self.search_completer)
+        self.search.returnPressed.connect(self._search_enter)
+
+    def _pick_product(self, name: str) -> None:
+        self.search.blockSignals(True)
+        self.search.setText("")
+        self.search.blockSignals(False)
+        self.add_row(product=name)
+        self.search.setFocus()
+
+    def _search_enter(self) -> None:
+        text = self.search.text().strip()
+        if not text:
+            return
+        matches = [p.name for p in self.products if text.lower() in p.name.lower()]
+        if matches:
+            self._pick_product(matches[0])
+
+    # --- итоги и статистика -------------------------------------------------
+
+    def update_totals(self) -> None:
+        count = sum(1 for row in self.rows if not row.is_empty())
+        self.count_badge.setText(f"{count} {core._plural(count, ('позиция', 'позиции', 'позиций'))}")
+
+        goods = sum(row.quantity() or 0 for row in self.rows if not row.is_empty())
+        weights = [row.line_weight for row in self.rows if row.line_weight is not None]
+        total = round(sum(row.total for row in self.rows), 2)
+
+        self.total_goods.set_value(f"{core.format_qty(round(goods, 3))} шт.")
+        self.total_weight.set_value(
+            f"{core.format_weight(round(sum(weights), 3))} кг" if weights else "0,00 кг")
+        self.total_sum.set_value(f"{core.format_money(total)} ₽")
+
+        self._set_empty_state(all(row.is_empty() for row in self.rows))
+
+    def _set_empty_state(self, empty: bool) -> None:
+        self.empty_state.setVisible(empty)
+        for row in self.rows:
+            row.setVisible(not empty)
+
+    def refresh_stats(self) -> None:
+        stats = core.today_stats(core.load_history(), len(self.products))
+        self.stat_orders.set_value(str(stats["orders"]))
+        if stats["orders_delta"]:
+            delta = stats["orders_delta"]
+            self.stat_orders.set_delta(f"{'↑' if delta >= 0 else '↓'} {abs(delta)}",
+                                       good=delta >= 0)
+        else:
+            self.stat_orders.set_delta("")
+        self.stat_revenue.set_value(f"{core.format_money(stats['revenue'])} ₽")
+        if stats["revenue_delta_pct"]:
+            pct = stats["revenue_delta_pct"]
+            self.stat_revenue.set_delta(f"{'↑' if pct >= 0 else '↓'} {abs(pct):.0f}%",
+                                        good=pct >= 0)
+        else:
+            self.stat_revenue.set_delta("")
+        self.stat_stock.set_value(str(stats["stock"]))
+
+    # --- каталог -------------------------------------------------------------
+
+    def reload_catalog(self, initial: bool = False) -> None:
+        path = core.external_path(core.PRODUCTS_FILE)
+        if not os.path.exists(path):
+            core.create_products_template(path)
+            if initial:
+                show_message(self, "Создан прайс-лист",
+                             "Рядом с программой создан файл products.xlsx "
+                             "с примерами товаров.\nЗаполните его своими ценами.",
+                             kind="info")
+        self.products = core.load_products(path)
+        names = [p.name for p in self.products]
+        for row in self.rows:
+            row.products = self.products
+            row.product.blockSignals(True)
+            current = row.product.currentText()
+            row.product.clear()
+            row.product.addItems(names)
+            row.product.setCurrentText(current)
+            row.product.blockSignals(False)
+            row.recalculate()
+        if getattr(self, "search_completer", None):
+            try:
+                self.search_completer.model().setStringList(names)
+            except Exception:
+                pass
+        self.update_totals()
+        self.refresh_stats()
+
+    def _refresh_buyers(self) -> None:
+        current = self.buyer.currentText()
+        values = buyer_values()
+        self.buyer.blockSignals(True)
+        self.buyer.clear()
+        self.buyer.addItems(values)
+        self.buyer.setCurrentText(current)
+        self.buyer.blockSignals(False)
+        completer = QCompleter(values, self.buyer)
+        completer.setCaseSensitivity(Qt.CaseInsensitive)
+        completer.popup().setObjectName("suggestions")
+        self.buyer.setCompleter(completer)
+
+    # --- заказ: сбор и создание ------------------------------------------------
+
+    def collect_order(self) -> Optional[Tuple[str, list, float, Optional[float]]]:
+        buyer = " ".join(self.buyer.currentText().split())
+        if not buyer:
+            show_message(self, "Не указан магазин",
+                         "Впишите название магазина, для которого делаем накладную.",
+                         kind="warning")
+            self.buyer.setFocus()
+            return None
+
+        filled = [row for row in self.rows if not row.is_empty()]
+        if not filled:
+            show_message(self, "Заказ пустой",
+                         "Добавьте хотя бы один товар: выберите его в списке "
+                         "и укажите количество.", kind="warning")
+            return None
+
+        lines = []
+        for index, row in enumerate(self.rows, start=1):
+            if row.is_empty():
+                continue
+            product = row.resolve_product()
+            if product is None:
+                show_message(self, f"Строка {index}: товар не найден",
+                             "Выберите товар из выпадающего списка — программа знает "
+                             "только товары из файла products.xlsx.", kind="warning")
+                row.product.setFocus()
+                return None
+            quantity = row.quantity()
+            if quantity is None:
+                show_message(self, f"Строка {index}: введите корректное количество",
+                             "Количество должно быть числом больше нуля.\n"
+                             "Например: 10 или 1,5 (дробная часть — через запятую).",
+                             kind="warning")
+                row.qty.setFocus()
+                return None
+            lines.append({"name": product.name, "qty": quantity,
+                          "price": product.price,
+                          "sum": round(product.price * quantity, 2),
+                          "weight": (round(product.weight * quantity, 3)
+                                     if product.weight > 0 else None)})
+
+        total = round(sum(line["sum"] for line in lines), 2)
+        weights = [line["weight"] for line in lines if line["weight"] is not None]
+        total_weight = round(sum(weights), 3) if weights else None
+        return buyer, lines, total, total_weight
+
+    def _next_number(self) -> int:
+        try:
+            return int(self.settings.get("last_number", 0) or 0) + 1
+        except (TypeError, ValueError):
+            return 1
+
+    def create_invoice(self) -> None:
+        order = self.collect_order()
+        if order is None:
+            return
+        buyer, lines, total, total_weight = order
+        number = self._next_number()
+        date = datetime(self.invoice_date.year(), self.invoice_date.month(),
+                        self.invoice_date.day())
+        html = core.build_invoice_html(number, date, buyer, lines, total, total_weight)
+
+        folder = core.history_folder()
+        file_name = (f"Накладная_{number}_{date.strftime('%Y-%m-%d')}_"
+                     f"{core.safe_filename(buyer)}.html")
+        file_path = os.path.join(folder, file_name)
+        try:
+            os.makedirs(folder, exist_ok=True)
+            with open(file_path, "w", encoding="utf-8") as handle:
+                handle.write(html)
+        except Exception as error:
+            show_message(self, "Не удалось сохранить накладную",
+                         f"Папка: {folder}\n\n{error}\n\n"
+                         "Проверьте, что программа лежит не в защищённой папке "
+                         "(например, перенесите её на Рабочий стол).", kind="error")
+            return
+
+        self.settings["last_number"] = number
+        buyers = [str(b) for b in self.settings.get("buyers", []) if str(b).strip()]
+        buyers = [buyer] + [b for b in buyers if b.lower() != buyer.lower()]
+        self.settings["buyers"] = buyers[:20]
+        core.save_settings(self.settings)
+        core.save_invoice_record(file_path, {
+            "number": number,
+            "created": date.isoformat(timespec="seconds"),
+            "buyer": buyer,
+            "lines": lines,
+            "total": total,
+            "total_weight": total_weight,
+            "html": file_name,
+        })
+        self._refresh_buyers()
+        self.refresh_stats()
+
+        if not core.open_in_browser(file_path):
+            show_message(self, "Накладная сохранена",
+                         f"Не получилось открыть браузер автоматически.\n\n"
+                         f"Файл лежит здесь:\n{file_path}\n\n"
+                         "Накладную можно также найти в разделе «История».",
+                         kind="warning")
+
+    def print_draft(self) -> None:
+        order = self.collect_order()
+        if order is None:
+            return
+        buyer, lines, total, total_weight = order
+        date = datetime(self.invoice_date.year(), self.invoice_date.month(),
+                        self.invoice_date.day())
+        html = core.build_invoice_html(self._next_number(), date, buyer,
+                                       lines, total, total_weight, auto_print=True)
+        import tempfile
+        path = os.path.join(tempfile.gettempdir(), "печать_накладная_черновик.html")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(html)
+        core.open_in_browser(path)
+
+    def clear_order(self) -> None:
+        has_data = (bool(self.buyer.currentText().strip())
+                    or any(not row.is_empty() for row in self.rows))
+        if has_data and not ask_yes_no(self, "Очистить заказ?",
+                                       "Все введённые строки будут удалены. Продолжить?"):
+            return
+        self.buyer.setCurrentText("")
+        self.restore([])
+
+
+class PanelCard(QFrame):
+    """Большая карточка заказа с мягкими волнами на фоне."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("panelCard")
+        self._waves = QPixmap(core.resource_path(
+            os.path.join("assets", "ui", "panel_waves.png")))
+        if self._waves.isNull():
+            self._waves = QPixmap(core.external_path(
+                os.path.join("assets", "ui", "panel_waves.png")))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self._waves.isNull():
+            painter = QPainter(self)
+            painter.setOpacity(0.5)
+            painter.drawPixmap(self.rect(), self._waves)
+
+
+class QWidgetActionCompat:
+    """Календарь в выпадающем меню (замена QAction с кастомным виджетом)."""
+
+    def __init__(self, menu: QMenu, widget: QWidget):
+        from PySide6.QtWidgets import QWidgetAction
+        self.action = QWidgetAction(menu)
+        self.action.setDefaultWidget(widget)
+        menu.addAction(self.action)
+        self.widget = widget
+
+
+def buyer_values() -> List[str]:
+    """Покупатели: справочник xlsx + добавленные в программе."""
+    path = core.external_path(core.BUYERS_FILE)
+    if not os.path.exists(path):
+        core.create_buyers_template(path)
+    return list(core.load_buyers(path))
+
+
+# ------------------------------------------------------------- история
+
+class HistoryPage(QWidget):
+    """История накладных по дням с поиском (по магазину, товарам, дате)."""
+
+    navigate = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 16, 20, 16)
+        root.setSpacing(12)
+
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        back = ghost_button("Назад", "arrow")
+        back.clicked.connect(lambda: self.navigate.emit("invoice"))
+        head.addWidget(back)
+        title = QLabel("История накладных")
+        title.setObjectName("pageTitle")
+        head.addWidget(title)
+        self.count_badge = Badge("0 записей")
+        head.addWidget(self.count_badge)
+        head.addStretch(1)
+        self.search = SearchField("Поиск по магазину, товару, дате или номеру")
+        self.search.setFixedWidth(360)
+        head.addWidget(self.search)
+        refresh = ghost_button("Обновить", "refresh")
+        refresh.clicked.connect(self.rebuild)
+        head.addWidget(refresh)
+        root.addLayout(head)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setStyleSheet("background: transparent;")
+        self.list_widget = QWidget()
+        self.list_layout = QVBoxLayout(self.list_widget)
+        self.list_layout.setContentsMargins(0, 0, 0, 0)
+        self.list_layout.setSpacing(4)
+        self.list_layout.addStretch(1)
+        self.scroll.setWidget(self.list_widget)
+        root.addWidget(self.scroll, 1)
+
+        self.search.textChanged.connect(lambda _t: self.rebuild())
+        self.rebuild()
+
+    def rebuild(self) -> None:
+        while self.list_layout.count() > 1:
+            item = self.list_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        query = self.search.text().strip().lower()
+        records = [r for r in core.load_history() if core.history_matches(r, query)]
+        self.count_badge.setText(
+            f"{len(records)} {core._plural(len(records), ('запись', 'записи', 'записей'))}")
+
+        if not records:
+            label = QLabel("Пока ни одной накладной." if not query
+                           else "Ничего не нашлось. Проверьте написание.")
+            label.setObjectName("muted")
+            label.setAlignment(Qt.AlignCenter)
+            self.list_layout.insertWidget(0, label)
+            return
+
+        current_day = None
+        for record in records:
+            day_key = str(record.get("created", ""))[:10]
+            if day_key != current_day:
+                current_day = day_key
+                self.list_layout.insertWidget(
+                    self.list_layout.count() - 1, self._day_header(record))
+            self.list_layout.insertWidget(
+                self.list_layout.count() - 1, self._record_row(record))
+
+    def _day_header(self, record: dict) -> QWidget:
+        date = core._record_date(record)
+        block = QWidget()
+        block.setObjectName("dayHeader")
+        box = QHBoxLayout(block)
+        box.setContentsMargins(12, 12, 12, 6)
+        label = QLabel(f"{date.day} {core.MONTHS_RU[date.month - 1]} {date.year}, "
+                       f"{core.WEEKDAYS_RU[date.weekday()]}")
+        label.setObjectName("muted")
+        label.setStyleSheet("font-weight: 600;")
+        box.addWidget(label)
+        box.addStretch(1)
+        return block
+
+    def _record_row(self, record: dict) -> QWidget:
+        date = core._record_date(record)
+        number = int(record.get("number", 0) or 0)
+        buyer = str(record.get("buyer", ""))
+        total = float(record.get("total", 0) or 0)
+        weight = record.get("total_weight")
+        weight_text = f"  ·  вес {core.format_weight(weight, suffix=True)}" if weight else ""
+
+        row = QWidget()
+        row.setObjectName("recordRow")
+        box = QHBoxLayout(row)
+        box.setContentsMargins(12, 10, 12, 10)
+        box.setSpacing(12)
+
+        badge = widgets.NumBadge(f"№{number}")
+        badge.setFixedSize(52, 28)
+        box.addWidget(badge)
+
+        info = QVBoxLayout()
+        info.setSpacing(2)
+        name = QLabel(buyer)
+        name.setStyleSheet("font-weight: 700;")
+        info.addWidget(name)
+        sub = QLabel(f"{date.strftime('%H:%M')}  ·  {core.format_money(total)} руб."
+                     f"{weight_text}")
+        sub.setObjectName("muted")
+        sub.setStyleSheet("font-size: 12px;")
+        info.addWidget(sub)
+        box.addLayout(info, 1)
+
+        open_btn = ghost_button("Открыть", "docs")
+        open_btn.clicked.connect(lambda _c=False, r=record: self._open(r, False))
+        box.addWidget(open_btn)
+        print_btn = ghost_button("Печать", "printer")
+        print_btn.clicked.connect(lambda _c=False, r=record: self._open(r, True))
+        box.addWidget(print_btn)
+        return row
+
+    def _open(self, record: dict, auto_print: bool = False) -> None:
+        try:
+            if auto_print:
+                path = core.record_print_copy(record)
+            else:
+                path = core.record_html_path(record)
+            if path and core.open_in_browser(path):
+                return
+            raise RuntimeError("браузер не открылся")
+        except Exception as error:
+            show_message(self, "Не удалось открыть накладную",
+                         f"Накладная № {record.get('number')}\n\n{error}", kind="error")
+
+
+# ------------------------------------------------------------- товары
+
+class ProductsPage(QWidget):
+    """Справочник товаров: просмотр и открытие в Excel."""
+
+    navigate = Signal(str)
+
+    def __init__(self, on_changed: Optional[Callable] = None, parent=None):
+        super().__init__(parent)
+        self._on_changed = on_changed
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 16, 20, 16)
+        root.setSpacing(12)
+
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        back = ghost_button("Назад", "arrow")
+        back.clicked.connect(lambda: self.navigate.emit("invoice"))
+        head.addWidget(back)
+        title = QLabel("Товары")
+        title.setObjectName("pageTitle")
+        head.addWidget(title)
+        self.count_badge = Badge("0 товаров")
+        head.addWidget(self.count_badge)
+        head.addStretch(1)
+        open_btn = ghost_button("Открыть в Excel", "docs")
+        open_btn.clicked.connect(self._open_excel)
+        head.addWidget(open_btn)
+        reload_btn = ghost_button("Обновить", "refresh")
+        reload_btn.clicked.connect(self.reload)
+        head.addWidget(reload_btn)
+        root.addLayout(head)
+
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(
+            ["Наименование", "Вес, кг", "Цена за 1 кг", "Цена коробки"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.verticalHeader().setVisible(False)
+        root.addWidget(self.table, 1)
+        self.reload()
+
+    def reload(self) -> None:
+        path = core.external_path(core.PRODUCTS_FILE)
+        if not os.path.exists(path):
+            core.create_products_template(path)
+        products = core.load_products(path)
+        self.table.setRowCount(len(products))
+        for row, product in enumerate(products):
+            values = (product.name, core.format_qty(product.weight),
+                      core.format_money(product.price), "")
+            for col, text in enumerate(values):
+                self.table.setItem(row, col, QTableWidgetItem(text))
+        self.count_badge.setText(
+            f"{len(products)} {core._plural(len(products), ('товар', 'товара', 'товаров'))}")
+        if self._on_changed:
+            self._on_changed()
+
+    def _open_excel(self) -> None:
+        core.open_in_browser(core.external_path(core.PRODUCTS_FILE))
+
+
+# ------------------------------------------------------------- покупатели
+
+class BuyersPage(QWidget):
+    """Покупатели: список, добавление, открытие справочника."""
+
+    navigate = Signal(str)
+
+    def __init__(self, settings: dict, parent=None):
+        super().__init__(parent)
+        self.settings = settings
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 16, 20, 16)
+        root.setSpacing(12)
+
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        back = ghost_button("Назад", "arrow")
+        back.clicked.connect(lambda: self.navigate.emit("invoice"))
+        head.addWidget(back)
+        title = QLabel("Покупатели")
+        title.setObjectName("pageTitle")
+        head.addWidget(title)
+        self.count_badge = Badge("0 покупателей")
+        head.addWidget(self.count_badge)
+        head.addStretch(1)
+        add_btn = pill_button("Новый покупатель", "plus")
+        add_btn.clicked.connect(self.add_buyer)
+        head.addWidget(add_btn)
+        open_btn = ghost_button("Открыть в Excel", "docs")
+        open_btn.clicked.connect(
+            lambda: core.open_in_browser(core.external_path(core.BUYERS_FILE)))
+        head.addWidget(open_btn)
+        root.addLayout(head)
+
+        self.list = QListWidget()
+        self.list.setObjectName("suggestions")
+        root.addWidget(self.list, 1)
+        self.reload()
+
+    def reload(self) -> None:
+        self.list.clear()
+        xlsx = buyer_values()
+        added = [str(b) for b in self.settings.get("buyers", []) if str(b).strip()]
+        for name in xlsx:
+            self.list.addItem(QListWidgetItem(f"📗  {name}"))
+        for name in added:
+            self.list.addItem(QListWidgetItem(f"✏️  {name}  (добавлен в программе)"))
+        total = len(xlsx) + len(added)
+        self.count_badge.setText(
+            f"{total} {core._plural(total, ('покупатель', 'покупателя', 'покупателей'))}")
+
+    def add_buyer(self) -> None:
+        name = ask_text(self, "Новый покупатель",
+                        "Название магазина или ИП:", "")
+        if not name:
+            return
+        buyers = [str(b) for b in self.settings.get("buyers", []) if str(b).strip()]
+        if name.lower() not in (b.lower() for b in buyers):
+            buyers.insert(0, name)
+        self.settings["buyers"] = buyers[:40]
+        core.save_settings(self.settings)
+        self.reload()
+
+
+# ------------------------------------------------------------- настройки
+
+class SettingsPage(QWidget):
+    """Настройки: тема, номер накладной, папка данных, о программе."""
+
+    navigate = Signal(str)
+    theme_selected = Signal(str)
+
+    def __init__(self, settings: dict, parent=None):
+        super().__init__(parent)
+        self.settings = settings
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 16, 20, 16)
+        root.setSpacing(12)
+
+        head = QHBoxLayout()
+        back = ghost_button("Назад", "arrow")
+        back.clicked.connect(lambda: self.navigate.emit("invoice"))
+        head.addWidget(back)
+        title = QLabel("Настройки")
+        title.setObjectName("pageTitle")
+        head.addWidget(title)
+        head.addStretch(1)
+        root.addLayout(head)
+
+        form = QHBoxLayout()
+        form.setSpacing(12)
+
+        theme_card = QFrame()
+        theme_card.setObjectName("card")
+        theme_box = QVBoxLayout(theme_card)
+        theme_box.setContentsMargins(18, 14, 18, 14)
+        theme_box.setSpacing(8)
+        label = QLabel("Тема оформления")
+        label.setObjectName("statLabel")
+        theme_box.addWidget(label)
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItems(["Тёмная", "Светлая"])
+        self.theme_combo.setCurrentIndex(1 if settings.get("theme") == "light" else 0)
+        self.theme_combo.currentIndexChanged.connect(self._theme_changed)
+        style_field(self.theme_combo)
+        theme_box.addWidget(self.theme_combo)
+        form.addWidget(theme_card, 1)
+
+        number_card = QFrame()
+        number_card.setObjectName("card")
+        number_box = QVBoxLayout(number_card)
+        number_box.setContentsMargins(18, 14, 18, 14)
+        number_box.setSpacing(8)
+        label2 = QLabel("Номер следующей накладной")
+        label2.setObjectName("statLabel")
+        number_box.addWidget(label2)
+        self.number_spin = QSpinBox()
+        self.number_spin.setRange(1, 999999)
+        try:
+            self.number_spin.setValue(int(settings.get("last_number", 0) or 0) + 1)
+        except (TypeError, ValueError):
+            self.number_spin.setValue(1)
+        self.number_spin.valueChanged.connect(self._number_changed)
+        style_field(self.number_spin)
+        number_box.addWidget(self.number_spin)
+        form.addWidget(number_card, 1)
+
+        files_card = QFrame()
+        files_card.setObjectName("card")
+        files_box = QVBoxLayout(files_card)
+        files_box.setContentsMargins(18, 14, 18, 14)
+        files_box.setSpacing(8)
+        label3 = QLabel("Файлы и папки")
+        label3.setObjectName("statLabel")
+        files_box.addWidget(label3)
+        for text, icon, handler in (
+                ("Открыть папку с данными", "box", self._open_folder),
+                ("Открыть прайс-лист", "docs",
+                 lambda: core.open_in_browser(core.external_path(core.PRODUCTS_FILE))),
+                ("Открыть инструкцию", "docs", self._open_manual)):
+            button = ghost_button(text, icon)
+            button.clicked.connect(handler)
+            files_box.addWidget(button)
+        form.addWidget(files_card, 1)
+
+        root.addLayout(form)
+
+        about = QLabel(f"{core.APP_TITLE}\nВерсия: {theme.VERSION}  ·  "
+                       f"{core.SUPPLIER_NAME}\n"
+                       "Печать накладных на А4 с линией отреза.")
+        about.setObjectName("muted")
+        about.setStyleSheet("font-size: 13px;")
+        root.addWidget(about)
+        root.addStretch(1)
+
+    def _theme_changed(self, index: int) -> None:
+        self.theme_selected.emit("light" if index == 1 else "dark")
+
+    def _number_changed(self, value: int) -> None:
+        self.settings["last_number"] = max(0, value - 1)
+        core.save_settings(self.settings)
+
+    def _open_folder(self) -> None:
+        core.open_in_browser(core.external_path(""))
+
+    def _open_manual(self) -> None:
+        core.open_in_browser(core.external_path("ИНСТРУКЦИЯ.html"))

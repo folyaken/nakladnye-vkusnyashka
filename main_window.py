@@ -1,0 +1,274 @@
+# -*- coding: utf-8 -*-
+"""
+main_window.py — каркас «Накладные Вкусняшка» (PySide6).
+
+Frameless-окно: шапка с волнами и кнопками, стек страниц, футер статуса.
+Навигация: Накладная · История · Товары · Покупатели · Настройки.
+"""
+from __future__ import annotations
+
+import os
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
+                               QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+
+import core
+import pages
+import theme
+import widgets
+from widgets import (ghost_button, icon_button, pill_button, clear_glow,
+                     set_glow, tinted_icon)
+
+
+class TitleBar(QFrame):
+    """Шапка окна: логотип, название, кнопки действий и управления окном."""
+
+    navigate = Signal(str)
+    refresh_requested = Signal()
+    theme_selected = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("titleBar")
+        self.setFixedHeight(72)
+
+        self._waves = QPixmap(core.resource_path(
+            os.path.join("assets", "ui", "header_waves.png")))
+        if self._waves.isNull():
+            self._waves = QPixmap(core.external_path(
+                os.path.join("assets", "ui", "header_waves.png")))
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(18, 8, 12, 8)
+        layout.setSpacing(12)
+
+        logo = QLabel()
+        logo_pix = QPixmap(core.resource_path("logo.png"))
+        if logo_pix.isNull():
+            logo_pix = QPixmap(core.external_path("logo.png"))
+        logo.setPixmap(logo_pix.scaled(52, 52, Qt.KeepAspectRatio,
+                                       Qt.SmoothTransformation))
+        layout.addWidget(logo)
+
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        name = QLabel(core.APP_TITLE)
+        name.setObjectName("titleLabel")
+        sub = QLabel("Пекарня · Система управления накладными")
+        sub.setObjectName("subtitleLabel")
+        titles.addWidget(name)
+        titles.addWidget(sub)
+        layout.addLayout(titles)
+        layout.addStretch(1)
+
+        self.history_btn = pill_button("История", "history")
+        self.history_btn.clicked.connect(lambda: self.navigate.emit("history"))
+        layout.addWidget(self.history_btn)
+
+        self.refresh_btn = ghost_button("Обновить товары", "refresh")
+        self.refresh_btn.clicked.connect(self.refresh_requested.emit)
+        layout.addWidget(self.refresh_btn)
+
+        self.theme_btn = ghost_button("Тема", "palette")
+        self.theme_btn.clicked.connect(self._theme_menu)
+        layout.addWidget(self.theme_btn)
+
+        layout.addSpacing(8)
+        self.min_btn = icon_button("minus", widgets.ICON_MUTED, 16,
+                                   tip="Свернуть")
+        self.min_btn.clicked.connect(lambda: self.window().showMinimized())
+        layout.addWidget(self.min_btn)
+        self.max_btn = icon_button("maximize", widgets.ICON_MUTED, 16,
+                                   tip="Развернуть")
+        self.max_btn.clicked.connect(self._toggle_max)
+        layout.addWidget(self.max_btn)
+        self.close_btn = icon_button("cross", widgets.ICON_MUTED, 16,
+                                     kind="close", tip="Закрыть")
+        self.close_btn.clicked.connect(lambda: self.window().close())
+        layout.addWidget(self.close_btn)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self._waves.isNull():
+            from PySide6.QtGui import QPainter
+            painter = QPainter(self)
+            painter.setOpacity(0.85)
+            painter.drawPixmap(self.rect(), self._waves)
+
+    def _theme_menu(self) -> None:
+        menu = QMenu(self)
+        dark = menu.addAction("🌙  Тёмная тема")
+        light = menu.addAction("☀️  Светлая тема")
+        action = menu.exec(self.theme_btn.mapToGlobal(self.theme_btn.rect().bottomLeft()))
+        if action == dark:
+            self.theme_selected.emit("dark")
+        elif action == light:
+            self.theme_selected.emit("light")
+
+    def _toggle_max(self) -> None:
+        window = self.window()
+        if window.isMaximized():
+            window.showNormal()
+        else:
+            window.showMaximized()
+
+    # перетаскивание frameless-окна за шапку
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            handle = self.window().windowHandle()
+            if handle is not None and handle.startSystemMove():
+                return
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._toggle_max()
+            return
+        super().mouseDoubleClickEvent(event)
+
+
+class FooterBar(QFrame):
+    """Футер: статус, версия, вход в настройки."""
+
+    navigate = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("footerBar")
+        self.setFixedHeight(44)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(18, 0, 12, 0)
+        layout.setSpacing(10)
+
+        layout.addWidget(widgets.StatusDot("#3ECF6E"))
+        status = QLabel("Готов к работе")
+        status.setObjectName("statusOk")
+        layout.addWidget(status)
+        layout.addSpacing(6)
+        version = QLabel(f"Версия: {theme.VERSION}")
+        version.setObjectName("muted")
+        version.setStyleSheet("font-size: 12px;")
+        layout.addWidget(version)
+        layout.addStretch(1)
+
+        self.settings_btn = ghost_button("Настройки", "palette",
+                                         icon_color=widgets.ICON_ACCENT)
+        self.settings_btn.clicked.connect(lambda: self.navigate.emit("settings"))
+        layout.addWidget(self.settings_btn)
+
+
+class MainWindow(QMainWindow):
+    """Главное окно: страницы + шапка + футер."""
+
+    PAGES = ("invoice", "history", "products", "buyers", "settings")
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle(core.APP_TITLE)
+        self.setWindowFlags(Qt.FramelessWindowHint)
+        self.settings = core.load_settings()
+
+        root = QWidget()
+        root.setObjectName("root")
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        self.title_bar = TitleBar()
+        self.stack = QStackedWidget()
+
+        self.invoice = pages.InvoicePage(self.settings)
+        self.history = pages.HistoryPage()
+        self.products = pages.ProductsPage(on_changed=self.invoice.refresh_stats)
+        self.buyers = pages.BuyersPage(self.settings)
+        self.settings_page = pages.SettingsPage(self.settings)
+
+        self._pages = {
+            "invoice": self.invoice,
+            "history": self.history,
+            "products": self.products,
+            "buyers": self.buyers,
+            "settings": self.settings_page,
+        }
+        for key in self.PAGES:
+            self.stack.addWidget(self._pages[key])
+
+        self.footer = FooterBar()
+        layout.addWidget(self.title_bar)
+        layout.addWidget(self.stack, 1)
+        layout.addWidget(self.footer)
+        self.setCentralWidget(root)
+
+        for page in self._pages.values():
+            page.navigate.connect(self.show_page)
+        self.title_bar.navigate.connect(self.show_page)
+        self.footer.navigate.connect(self.show_page)
+        self.title_bar.refresh_requested.connect(self._refresh_catalog)
+        self.title_bar.theme_selected.connect(self.apply_theme)
+        self.settings_page.theme_selected.connect(self.apply_theme)
+
+        self.setMinimumSize(980, 640)
+        self.resize(1180, 760)
+        self.show_page("invoice")
+        self.apply_theme(self.settings.get("theme", "dark"), save=False)
+
+    # --- навигация -------------------------------------------------------
+
+    def show_page(self, key: str) -> None:
+        page = self._pages.get(key, self.invoice)
+        if key == "history":
+            self.history.rebuild()
+        elif key == "invoice":
+            self.invoice.refresh_stats()
+        elif key == "products":
+            self.products.reload()
+        elif key == "buyers":
+            self.buyers.reload()
+        self.stack.setCurrentWidget(page)
+        self._sync_nav_glow(key)
+
+    def _sync_nav_glow(self, key: str) -> None:
+        for button, active in ((self.footer.settings_btn, key == "settings"),
+                               (self.title_bar.history_btn, key == "history")):
+            if active:
+                set_glow(button, "#F42B8F", 22, 120)
+            else:
+                clear_glow(button)
+        if key == "history":
+            set_glow(self.title_bar.history_btn, "#F42B8F", 22, 120)
+
+    # --- тема ------------------------------------------------------------
+
+    def apply_theme(self, name: str, save: bool = True) -> None:
+        app = self.window().windowHandle()  # noqa: F841 (для совместимости)
+        from PySide6.QtWidgets import QApplication
+        instance = QApplication.instance()
+        if instance is not None:
+            instance.setStyleSheet(theme.build_stylesheet(theme.palette(name)))
+        if save:
+            self.settings["theme"] = name
+            core.save_settings(self.settings)
+
+    # --- обновление справочников -------------------------------------------
+
+    def _refresh_catalog(self) -> None:
+        self.invoice.reload_catalog()
+        self.invoice._refresh_buyers()
+        pages.show_message(self, "Готово", "Список товаров обновлён.", "info")
+
+    # --- геометрия ----------------------------------------------------------
+
+    def center_on_screen(self) -> None:
+        frame = self.frameGeometry()
+        screen = self.screen()
+        if screen is not None:
+            frame.moveCenter(screen.availableGeometry().center())
+            self.move(frame.topLeft())
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not getattr(self, "_centered", False):
+            self._centered = True
+            self.center_on_screen()
