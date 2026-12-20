@@ -32,6 +32,7 @@ class ButtonAnimations(unittest.TestCase):
         self.assertEqual(self.btn.anim_scale, 1.0)
         self.assertEqual(self.btn.anim_shine, -0.2)
         self.assertEqual(self.btn.anim_glow, 0.0)
+        self.assertEqual(self.btn.anim_snake, 0.0)
 
     def test_02_press_and_release(self):
         """Нажатие сжимает кнопку, отпускание возвращает (OutBack)."""
@@ -48,6 +49,7 @@ class ButtonAnimations(unittest.TestCase):
         self.btn.set_scale(0.95)
         self.btn.set_shine(0.5)
         self.btn.set_glow(1.0)
+        self.btn.set_snake(0.3)
         self.assertIsNotNone(self.btn.grab())
         self.btn.set_shine(1.2)   # блик завершён — не рисуется
         self.btn.set_glow(0.0)

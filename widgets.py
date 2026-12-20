@@ -239,7 +239,8 @@ class ActionButton(QPushButton):
         # --- анимации: сжатие при нажатии, блик при наведении, свечение ---
         self._scale = 1.0    # масштаб кнопки («резинка» при нажатии)
         self._shine = -0.2   # положение полосы блика (-0.2..1.2, вне зоны = выкл)
-        self._glow = 0.0     # прозрачность розового свечения 0..1
+        self._glow = 0.0     # яркость «змейки» по контуру 0..1
+        self._snake = 0.0    # положение головы «змейки» по периметру (0..1)
         self._anims: Dict[str, QPropertyAnimation] = {}
 
     # свойства, которыми управляют QPropertyAnimation
@@ -270,9 +271,18 @@ class ActionButton(QPushButton):
 
     anim_glow = Property(float, get_glow, set_glow)
 
+    def get_snake(self) -> float:
+        return self._snake
+
+    def set_snake(self, value: float) -> None:
+        self._snake = value
+        self.update()
+
+    anim_snake = Property(float, get_snake, set_snake)
+
     def _current(self, prop: str) -> float:
         return {"anim_scale": self._scale, "anim_shine": self._shine,
-                "anim_glow": self._glow}[prop]
+                "anim_glow": self._glow, "anim_snake": self._snake}[prop]
 
     def _animate(self, prop: str, end: float, duration: int,
                  easing=QEasingCurve.OutCubic, start: Optional[float] = None) -> None:
@@ -286,6 +296,36 @@ class ActionButton(QPushButton):
         anim.setStartValue(self._current(prop) if start is None else start)
         anim.setEndValue(end)
         anim.start()
+
+    def _snake_loop(self) -> QPropertyAnimation:
+        """Бесконечный пробег «змейки» по контуру, пока курсор над кнопкой."""
+        anim = self._anims.get("anim_snake")
+        if anim is None:
+            anim = QPropertyAnimation(self, b"anim_snake", self)
+            anim.setDuration(1400)
+            anim.setLoopCount(-1)
+            anim.setEasingCurve(QEasingCurve.Linear)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            self._anims["anim_snake"] = anim
+        return anim
+
+    def _draw_snake(self, painter: QPainter, rect: QRectF, radius: float) -> None:
+        """Тонкая светящаяся полоска с хвостом бежит по периметру кнопки."""
+        path = QPainterPath()
+        path.addRoundedRect(rect, radius, radius)
+        painter.setPen(Qt.NoPen)
+        steps = 18
+        head = self._snake % 1.0
+        for i in range(steps):
+            t = (head - i * 0.012) % 1.0
+            pt = path.pointAtPercent(t)
+            fade = 1.0 - i / steps
+            alpha = int(210 * fade * self._glow)
+            color = QColor(255, 255, 255, alpha) if i < 3 else QColor(254, 100, 188, alpha)
+            painter.setBrush(color)
+            r = 1.7 if i < 3 else 1.3
+            painter.drawEllipse(QRectF(pt.x() - r, pt.y() - r, r * 2, r * 2))
 
     def set_icon(self, icon: str, color: Optional[str] = None,
                  glyph: Optional[int] = None) -> None:
@@ -323,13 +363,16 @@ class ActionButton(QPushButton):
         return self.sizeHint()
 
     def enterEvent(self, event):
-        self._animate("anim_glow", 1.0, 250)                       # мягкое свечение
+        self._animate("anim_glow", 1.0, 250)                       # «змейка» проявляется
+        self._snake_loop().start()
         self._animate("anim_shine", 1.2, 380,                      # блик — один проход
                       QEasingCurve.Linear, start=-0.2)
         self.update(); super().enterEvent(event)
 
     def leaveEvent(self, event):
-        self._animate("anim_glow", 0.0, 250)                       # свечение плавно гаснет
+        self._animate("anim_glow", 0.0, 250)                       # «змейка» плавно гаснет
+        if "anim_snake" in self._anims:
+            self._anims["anim_snake"].stop()
         self.update(); super().leaveEvent(event)
 
     def mousePressEvent(self, event):
@@ -353,15 +396,6 @@ class ActionButton(QPushButton):
         down = self.isDown()
         radius = rect.height() / 2 if self._kind in (
             "pill", "primary", "ghost", "round", "close") else 10
-
-        # мягкое розовое свечение вокруг кнопки (плавно проявляется/гаснет)
-        if self._glow > 0.01 and self.isEnabled():
-            painter.setPen(Qt.NoPen)
-            for i in range(7, 0, -1):
-                alpha = int((2 + 3 * (7 - i)) * self._glow)
-                painter.setBrush(QColor(244, 43, 145, alpha))
-                painter.drawRoundedRect(rect.adjusted(-i, -i, i, i),
-                                        radius + i, radius + i)
 
         # сжатие при нажатии («резинка»)
         if abs(self._scale - 1.0) > 0.001:
@@ -459,6 +493,10 @@ class ActionButton(QPushButton):
             painter.fillRect(rect, grad)
             painter.setClipping(False)
 
+        # тонкая световая «змейка» бежит по контуру кнопки
+        if self._glow > 0.01 and self.isEnabled():
+            self._draw_snake(painter, rect, radius)
+
 
 def ghost_button(text: str, icon: Optional[str] = None,
                  icon_color: str = ICON_ACCENT, parent=None) -> ActionButton:
@@ -541,6 +579,7 @@ class NavButton(QPushButton):
         self._scale = 1.0
         self._shine = -0.2
         self._glow = 0.0
+        self._snake = 0.0
         self._anims: Dict[str, QPropertyAnimation] = {}
 
     def get_scale(self) -> float:
@@ -570,9 +609,18 @@ class NavButton(QPushButton):
 
     anim_glow = Property(float, get_glow, set_glow)
 
+    def get_snake(self) -> float:
+        return self._snake
+
+    def set_snake(self, value: float) -> None:
+        self._snake = value
+        self.update()
+
+    anim_snake = Property(float, get_snake, set_snake)
+
     def _current(self, prop: str) -> float:
         return {"anim_scale": self._scale, "anim_shine": self._shine,
-                "anim_glow": self._glow}[prop]
+                "anim_glow": self._glow, "anim_snake": self._snake}[prop]
 
     def _animate(self, prop: str, end: float, duration: int,
                  easing=QEasingCurve.OutCubic, start: Optional[float] = None) -> None:
@@ -587,13 +635,28 @@ class NavButton(QPushButton):
         anim.setEndValue(end)
         anim.start()
 
+    def _snake_loop(self) -> QPropertyAnimation:
+        anim = self._anims.get("anim_snake")
+        if anim is None:
+            anim = QPropertyAnimation(self, b"anim_snake", self)
+            anim.setDuration(1400)
+            anim.setLoopCount(-1)
+            anim.setEasingCurve(QEasingCurve.Linear)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            self._anims["anim_snake"] = anim
+        return anim
+
     def enterEvent(self, event):
         self._animate("anim_glow", 1.0, 250)
+        self._snake_loop().start()
         self._animate("anim_shine", 1.2, 380, QEasingCurve.Linear, start=-0.2)
         self.update(); super().enterEvent(event)
 
     def leaveEvent(self, event):
         self._animate("anim_glow", 0.0, 250)
+        if "anim_snake" in self._anims:
+            self._anims["anim_snake"].stop()
         self.update(); super().leaveEvent(event)
 
     def mousePressEvent(self, event):
@@ -611,13 +674,6 @@ class NavButton(QPushButton):
         painter.setRenderHint(QPainter.Antialiasing)
         rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
         hover = self.underMouse()
-
-        if self._glow > 0.01 and self.isEnabled():
-            painter.setPen(Qt.NoPen)
-            for i in range(7, 0, -1):
-                alpha = int((2 + 3 * (7 - i)) * self._glow)
-                painter.setBrush(QColor(244, 43, 145, alpha))
-                painter.drawRoundedRect(rect.adjusted(-i, -i, i, i), 14 + i, 14 + i)
 
         if abs(self._scale - 1.0) > 0.001:
             cx, cy = self.width() / 2.0, self.height() / 2.0
@@ -659,6 +715,22 @@ class NavButton(QPushButton):
             grad.setColorAt(0.5, QColor(255, 255, 255, 50))
             grad.setColorAt(1.0, QColor(255, 255, 255, 0))
             painter.fillRect(rect, grad)
+
+        if self._glow > 0.01 and self.isEnabled():
+            path = QPainterPath()
+            path.addRoundedRect(rect, 14, 14)
+            painter.setPen(Qt.NoPen)
+            steps = 18
+            head = self._snake % 1.0
+            for i in range(steps):
+                t = (head - i * 0.012) % 1.0
+                pt = path.pointAtPercent(t)
+                fade = 1.0 - i / steps
+                alpha = int(210 * fade * self._glow)
+                color = QColor(255, 255, 255, alpha) if i < 3 else QColor(254, 100, 188, alpha)
+                painter.setBrush(color)
+                r = 1.7 if i < 3 else 1.3
+                painter.drawEllipse(QRectF(pt.x() - r, pt.y() - r, r * 2, r * 2))
 
 
 class NumBadge(QLabel):
