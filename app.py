@@ -116,6 +116,25 @@ class DS:
     L_ROW = "#FAF6F5"           # чередование строк
     L_CREAM = "#F6EBDC"         # кремовая плашка
 
+    # --- верхняя панель окна (TitleBar) — по макету ---
+    BAR_H = 76                              # высота панели
+    BAR_RADIUS = 14                         # скругление кнопок панели
+    BAR_ICON = 19                           # размер иконок кнопок
+    L_BAR_BG = "#1B111B"                    # фон панели (светлая тема: свой)
+    D_BAR_BG = "#1B111B"                    # фон панели (тёмная тема — по макету)
+    L_BAR_BG_2 = "#2A1826"                  # второй тон градиента
+    D_BAR_BG_2 = "#241322"
+    L_BAR_ACCENT = "#E83F91"                # основной акцент панели
+    D_BAR_ACCENT = "#E83F91"
+    L_BAR_ACCENT_2 = "#A63B70"              # вторичный акцент
+    D_BAR_ACCENT_2 = "#A63B70"
+    L_BAR_TEXT = "#3A2233"                  # основной текст панели
+    D_BAR_TEXT = "#F7EDF4"
+    L_BAR_TEXT2 = "#8A6B7D"                 # вторичный текст
+    D_BAR_TEXT2 = "#B8A4B5"
+    L_BAR_BORDER = "#E4CBD9"                # граница панели
+    D_BAR_BORDER = "#51213F"
+
     # --- типографика (Inter): выразительная иерархия ---
     SIZE_H1 = 24                # заголовок в шапке окна
     SIZE_H2 = 17                # заголовки секций
@@ -166,6 +185,15 @@ COLOR_WARM = ("#B98A4B", "#D8A868")         # кремовый акцент
 COLOR_WARM_BG = (DS.L_CREAM, DS.D_CREAM)
 COLOR_ROW_ALT = (DS.L_ROW, DS.D_ROW)        # чередование строк
 COLOR_DANGER_BG = ("#F6E7E7", "#3A2226")    # кнопка удаления
+
+# --- верхняя панель окна (TitleBar) ---
+BAR_BG = (DS.L_BAR_BG, DS.D_BAR_BG)
+BAR_BG_2 = (DS.L_BAR_BG_2, DS.D_BAR_BG_2)
+BAR_ACCENT = (DS.L_BAR_ACCENT, DS.D_BAR_ACCENT)
+BAR_ACCENT_2 = (DS.L_BAR_ACCENT_2, DS.D_BAR_ACCENT_2)
+BAR_TEXT = (DS.L_BAR_TEXT, DS.D_BAR_TEXT)
+BAR_TEXT2 = (DS.L_BAR_TEXT2, DS.D_BAR_TEXT2)
+BAR_BORDER = (DS.L_BAR_BORDER, DS.D_BAR_BORDER)
 
 # ширина колонок таблицы заказа (в пикселях)
 W_NUM, W_QTY, W_WEIGHT, W_PRICE, W_SUM, W_DEL = 46, 105, 115, 110, 145, 48
@@ -2275,48 +2303,222 @@ class HistoryWindow(ctk.CTkToplevel):
 # ГЛАВНОЕ ОКНО
 # --------------------------------------------------------------------------
 
+def bar_background():
+    """
+    Фон панели: мягкий вертикальный градиент + локальное свечение у бренда.
+    Одна статичная картинка на всю ширину — без нагрузки при ресайзе.
+    """
+    try:
+        from PIL import Image, ImageDraw, ImageFilter
+
+        def rgb(hex_color):
+            value = hex_color.lstrip("#")
+            return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+
+        out = []
+        for top_hex, bottom_hex, glow_hex in (
+                (DS.L_BAR_BG_2, DS.L_BAR_BG, DS.L_BAR_ACCENT),
+                (DS.D_BAR_BG_2, DS.D_BAR_BG, DS.D_BAR_ACCENT)):
+            w, h = 3000, DS.BAR_H * 2
+            img = Image.new("RGBA", (w, h), rgb(bottom_hex) + (255,))
+            draw = ImageDraw.Draw(img)
+            top, bottom = rgb(top_hex), rgb(bottom_hex)
+            for y in range(h):
+                t = y / max(h - 1, 1)
+                col = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+                draw.line([(0, y), (w, y)], fill=col + (255,))
+            glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ImageDraw.Draw(glow).ellipse([60, -h, 420, 2 * h],
+                                         fill=rgb(glow_hex) + (46,))
+            img = Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(40)))
+            out.append(img.resize((w // 2, DS.BAR_H), Image.LANCZOS))
+        from customtkinter import CTkImage
+        return CTkImage(light_image=out[0], dark_image=out[1],
+                        size=(1500, DS.BAR_H))
+    except Exception:
+        return None
+
+
+class BarButton(ctk.CTkButton):
+    """
+    Кнопка верхней панели. Текст — векторный (не запечён в PNG),
+    поэтому остаётся чётким при любом масштабе Windows.
+    Наведение/нажатие — плавная смена цвета.
+    """
+
+    def __init__(self, master, text: str = "", icon: str = None,
+                 width: int = 170, height: int = 42, command=None,
+                 accent: bool = False, **kwargs):
+        for legacy in ("image", "compound", "font", "corner_radius", "fg_color",
+                       "hover_color", "text_color", "border_width", "border_color",
+                       "hover"):
+            kwargs.pop(legacy, None)
+        if accent:
+            icon_color = ("#FFFFFF", "#FFFFFF")
+            fg, fg_hover = BAR_ACCENT, BAR_ACCENT_2
+            text_color = ("#FFFFFF", "#FFFFFF")
+            border = None
+        else:
+            icon_color = BAR_TEXT2
+            fg, fg_hover = BAR_BG, mix(BAR_ACCENT, BAR_BG, 0.18)
+            text_color = BAR_TEXT
+            border = BAR_BORDER
+        image = load_icon(icon, DS.BAR_ICON, *icon_color) if icon else None
+        opts = {"image": image, "compound": "left"} if image else {}
+        super().__init__(master, text=text, **opts, width=width, height=height,
+                         corner_radius=DS.BAR_RADIUS, fg_color=fg,
+                         text_color=text_color, hover=False,
+                         border_width=1 if border else 0,
+                         border_color=border or fg,
+                         font=font(15, True, head=True), command=command)
+        self._base_fg = fg
+        self._hover_fg = fg_hover
+        self._press_fg = shade(fg, 0.85)
+        self._pressed = False
+        self.bind("<Enter>", lambda _e: self._go("hover"), add=True)
+        self.bind("<Leave>", lambda _e: self._go("base"), add=True)
+        self.bind("<ButtonPress-1>", self._on_down, add=True)
+        self.bind("<ButtonRelease-1>", lambda _e: self._go("hover"), add=True)
+
+    def _go(self, state: str) -> None:
+        if self._pressed and state != "base":
+            return
+        target = {"base": self._base_fg, "hover": self._hover_fg,
+                  "press": self._press_fg}[state]
+        animate_color(self, "fg_color", target, steps=3, delay=12)
+
+    def _on_down(self, _event=None) -> None:
+        self._pressed = True
+        animate_color(self, "fg_color", self._press_fg, steps=2, delay=10)
+        self.after(120, self._release)
+
+    def _release(self) -> None:
+        self._pressed = False
+
+    def set_label(self, text: str) -> None:
+        """Смена подписи (текст векторный — остаётся чётким)."""
+        self.configure(text=text)
+
+    def set_width(self, width: int) -> None:
+        self.configure(width=width)
+
+
 class TitleBar(ctk.CTkFrame):
     """
-    Собственная шапка окна (frameless): логотип, название, подпись,
-    кнопки сворачивания/разворачивания/закрытия и перетаскивание мышью.
+    Фирменная верхняя панель окна (frameless):
+    бренд слева, действия в центре-справа, управление окном справа.
     """
 
     def __init__(self, app):
-        super().__init__(app, height=DS.TITLEBAR_H, corner_radius=0,
-                         fg_color=COLOR_CARD, border_width=0)
+        super().__init__(app, height=DS.BAR_H, corner_radius=0, border_width=0)
         self.app = app
-        self.grid_columnconfigure(2, weight=1)
+        self.grid_columnconfigure(3, weight=1)
 
-        logo = load_logo_image(34)
+        # фон: мягкий градиент + локальное свечение у бренда
+        bg = bar_background()
+        if bg is not None:
+            try:
+                self._bg_label = ctk.CTkLabel(self, text="", image=bg,
+                                              fg_color="transparent")
+                self._bg_label.place(x=0, y=0, relwidth=1, relheight=1)
+                self._bg_label.image = bg
+                self._bg_label.lower()
+            except Exception:
+                self.configure(fg_color=BAR_BG)
+        else:
+            self.configure(fg_color=BAR_BG)
+        # тонкая граница снизу
+        ctk.CTkFrame(self, height=1, fg_color=BAR_BORDER
+                     ).place(relx=0, rely=1, relwidth=1, anchor="s")
+
+        # бренд
+        logo = load_logo_image(46)
         if logo is not None:
-            ctk.CTkLabel(self, text="", image=logo, width=34, height=34,
+            ctk.CTkLabel(self, text="", image=logo, width=46, height=46,
                          fg_color="transparent").grid(row=0, column=0,
-                                                      padx=(16, 10), pady=10)
+                                                      padx=(18, 12), pady=15)
         titles = ctk.CTkFrame(self, fg_color="transparent")
-        titles.grid(row=0, column=1, pady=8)
+        titles.grid(row=0, column=1, pady=12)
         ctk.CTkLabel(titles, text="Накладные «Вкусняшка»",
-                     font=font(17, True, head=True), text_color=COLOR_TEXT,
+                     font=font(20, True, head=True), text_color=BAR_TEXT,
                      anchor="w").pack(anchor="w")
         ctk.CTkLabel(titles, text="Пекарня · Система управления накладными",
-                     font=font(11), text_color=COLOR_MUTED, anchor="w"
+                     font=font(13), text_color=BAR_TEXT2, anchor="w"
                      ).pack(anchor="w")
 
-        # кнопки управления окном
-        self.min_btn = NeuButton(self, text="", icon="minus", width=52, height=34,
-                                 style="window", command=app.minimize_window)
-        self.min_btn.grid(row=0, column=3, padx=2, pady=10)
-        self.max_btn = NeuButton(self, text="", icon="maximize", width=52, height=34,
-                                 style="window", command=app.toggle_maximize)
-        self.max_btn.grid(row=0, column=4, padx=2, pady=10)
-        self.close_btn = NeuButton(self, text="", icon="cross", width=52, height=34,
-                                   style="window-close", command=app.close_app)
-        self.close_btn.grid(row=0, column=5, padx=(2, 10), pady=10)
+        # действия (обработчики — прежние)
+        self.history_btn = BarButton(self, text="История", icon="history",
+                                     width=150, accent=True,
+                                     command=app.open_history)
+        self.history_btn.grid(row=0, column=4, padx=(0, 8), pady=17)
+        self.refresh_btn = BarButton(self, text="Обновить товары", icon="box",
+                                     width=195, command=app.refresh_files)
+        self.refresh_btn.grid(row=0, column=5, padx=8, pady=17)
+        self.theme_btn = BarButton(self, text="Тёмная тема", icon="palette",
+                                   width=175, command=app.toggle_theme)
+        self.theme_btn.grid(row=0, column=6, padx=8, pady=17)
 
-        # перетаскивание окна за шапку
+        # управление окном
+        self.min_btn = BarButton(self, icon="minus", width=52,
+                                 command=app.minimize_window)
+        self.min_btn.grid(row=0, column=7, padx=(14, 2), pady=17)
+        self.max_btn = BarButton(self, icon="maximize", width=52,
+                                 command=app.toggle_maximize)
+        self.max_btn.grid(row=0, column=8, padx=2, pady=17)
+        self.close_btn = BarButton(self, icon="cross", width=52,
+                                   command=app.close_app)
+        self.close_btn.grid(row=0, column=9, padx=(2, 16), pady=17)
+        # красный hover только у закрытия
+        self.close_btn._hover_fg = ("#C24040", "#C24040")
+        self.close_btn._press_fg = ("#A52F2F", "#A52F2F")
+
+        # перетаскивание и двойной клик — только по фону/бренду,
+        # чтобы клики по кнопкам не конфликтовали с перетаскиванием
         for widget in (self, titles):
             widget.bind("<Button-1>", self._start_move, add=True)
             widget.bind("<B1-Motion>", self._on_move, add=True)
             widget.bind("<Double-Button-1>", lambda _e: app.toggle_maximize(), add=True)
+
+        # адаптация: при узком окне (125–150% масштаба) — компактные подписи
+        self._fit_job = None
+        self.bind("<Configure>", self._on_resize, add=True)
+        self.after(200, self._apply_width_mode)
+
+    def _on_resize(self, _event=None) -> None:
+        try:
+            if self._fit_job is not None:
+                self.after_cancel(self._fit_job)
+        except Exception:
+            pass
+        self._fit_job = self.after(150, self._apply_width_mode)
+
+    def _apply_width_mode(self) -> None:
+        """
+        Панель обязана помещаться целиком: при малой ширине окна
+        подписи кнопок укорачиваются, кнопки сжимаются.
+        """
+        try:
+            logical = self.app._reverse_window_scaling(self.winfo_width())
+        except Exception:
+            return
+        compact = logical < 1120
+        try:
+            if compact:
+                self.history_btn.set_label("История")
+                self.history_btn.set_width(125)
+                self.refresh_btn.set_label("Обновить")
+                self.refresh_btn.set_width(145)
+                self.theme_btn.set_label("Тема")
+                self.theme_btn.set_width(120)
+            else:
+                self.history_btn.set_label("История")
+                self.history_btn.set_width(150)
+                self.refresh_btn.set_label("Обновить товары")
+                self.refresh_btn.set_width(195)
+                self.theme_btn.set_width(175)
+                self.sync_theme_text()
+        except Exception:
+            pass
 
     def _start_move(self, event):
         self.app.start_move(event)
@@ -2325,11 +2527,23 @@ class TitleBar(ctk.CTkFrame):
         self.app.do_move(event)
 
     def sync(self) -> None:
-        """Иконка разворачивания: □ когда окно обычное, ▱ когда развёрнуто."""
+        """Иконка разворачивания и подпись кнопки темы."""
         try:
-            self.max_btn.set_icon("restore" if self.app.maximized else "maximize")
+            img = load_icon("restore" if self.app.maximized else "maximize",
+                            DS.BAR_ICON, *BAR_TEXT2)
+            self.max_btn.configure(image=img, compound="left" if img else "center")
+            self.max_btn.image = img
         except Exception:
             pass
+        self.sync_theme_text()
+
+    def sync_theme_text(self) -> None:
+        dark = str(self.app.settings.get("theme", "dark")).lower() == "dark"
+        try:
+            self.theme_btn.configure(text="Светлая тема" if dark else "Тёмная тема")
+        except Exception:
+            pass
+
 
 
 # --------------------------------------------------------------------------
@@ -2641,11 +2855,18 @@ class App(ctk.CTk):
             pass
 
     def minimize_window(self) -> None:
+        """
+        Сворачивание в панель задач.
+        На Windows используется только iconify: withdraw() прятал бы
+        кнопку окна из панели задач. Фолбэк с withdraw — лишь для систем
+        без оконного менеджера.
+        """
         try:
             self.iconify()
         except Exception:
             pass
-        # страховка: если окно не свернулось (система без оконного менеджера) — прячем
+        if sys.platform.startswith("win"):
+            return
         try:
             self.after(250, self._ensure_minimized)
         except Exception:
@@ -2666,7 +2887,7 @@ class App(ctk.CTk):
         """
         try:
             if self.maximized:
-                self.geometry(self._restore_geometry or self._centered_geometry(1360, 860))
+                self.geometry(self._valid_restore_geometry())
                 self.maximized = False
             else:
                 self._restore_geometry = self.geometry()
@@ -2725,9 +2946,8 @@ class App(ctk.CTk):
         self._sync_theme_button()
 
     def _sync_theme_button(self) -> None:
-        dark = str(self.settings.get("theme", "dark")).lower() == "dark"
         try:
-            self.theme_button.set_text("Светлая тема" if dark else "Тёмная тема")
+            self.title_bar.sync_theme_text()
         except Exception:
             pass
 
@@ -2787,13 +3007,7 @@ class App(ctk.CTk):
                      font=font(DS.SIZE_BODY, True),
                      text_color=COLOR_TEXT).grid(row=0, column=1)
 
-        soft_button(bar, "История", self.open_history, width=150,
-                    icon="history").grid(row=0, column=2, padx=(10, 8))
-        secondary_button(bar, "Обновить товары", self.refresh_files,
-                         width=205, icon="box").grid(row=0, column=3, padx=8)
-        self.theme_button = secondary_button(bar, "Тёмная тема", self.toggle_theme,
-                                             width=185, icon="palette")
-        self.theme_button.grid(row=0, column=4, padx=(8, 2))
+        # действия (История / Обновить / Тема) живут в верхней панели окна
         self._sync_theme_button()
 
     # ------------------------------------------------------------------

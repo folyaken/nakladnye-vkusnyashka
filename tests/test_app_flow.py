@@ -84,6 +84,12 @@ class FakeWidget:
     def grid_propagate(self, *a, **k):
         pass
 
+    def lower(self, *a, **k):
+        pass
+
+    def lift(self, *a, **k):
+        pass
+
     def update_idletasks(self):
         pass
 
@@ -204,10 +210,10 @@ check("тень — картинка, а не фрейм 200×200",
       (None, True))
 
 # темы (по умолчанию — тёмная)
-check("кнопка темы при старте", window.theme_button._face_args[2], "Светлая тема")
+check("кнопка темы в панели", window.title_bar.theme_btn.cget("text").strip(), "Светлая тема")
 window.toggle_theme()
 check("тема переключилась на светлую", app.load_settings()["theme"], "light")
-check("текст кнопки сменился", window.theme_button._face_args[2], "Тёмная тема")
+check("текст кнопки сменился", window.title_bar.theme_btn.cget("text").strip(), "Тёмная тема")
 window.toggle_theme()
 check("тема обратно на тёмную", app.load_settings()["theme"], "dark")
 

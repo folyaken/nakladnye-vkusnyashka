@@ -277,6 +277,20 @@ def _rounded_rect_points(x, y, w, h, r, n=10):
     return pts
 
 
+def ic_window():
+    """Иконки управления окном: развернуть и восстановить."""
+    for name in ("maximize", "restore"):
+        img = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        if name == "maximize":
+            d.rounded_rectangle([20, 20, 76, 76], radius=8,
+                                outline=WHITE, width=7)
+        else:
+            d.rounded_rectangle([12, 28, 58, 74], radius=6, outline=WHITE, width=7)
+            d.rounded_rectangle([38, 14, 84, 60], radius=6, outline=WHITE, width=7)
+        img.save(ICONS / f"{name}.png")
+
+
 # ============================== фон приложения ==============================
 
 def make_bg(name, base, glows):
@@ -310,6 +324,7 @@ def main():
         render_icon(svg).save(ICONS / f"{target}.png")
         made += 1
     # фон тёмной темы: глубокий #151317 + розово-бордовые свечения
+    ic_window()
     make_bg("bg_dark.png", (21, 19, 23), [
         (0.16, 0.10, 620, (217, 76, 145), 30),
         (0.86, 0.88, 700, (166, 59, 112), 34),
