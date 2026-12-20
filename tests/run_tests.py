@@ -9,7 +9,8 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = Path(__file__).resolve().parent
-TESTS = ("test_no_shadowing.py", "test_logic.py", "test_app_flow.py")
+TESTS = ("test_no_shadowing.py", "test_logic.py", "test_app_flow.py",
+         "test_totals.py")
 
 failed = 0
 for name in TESTS:

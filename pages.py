@@ -192,6 +192,7 @@ class OrderRow(QWidget):
     """Строка заказа: сладость + товар + количество + вес + цена + сумма."""
 
     enter_pressed = Signal()
+    changed = Signal()          # строка пересчиталась (товар/количество)
 
     def __init__(self, products: List[core.Product], parent=None):
         super().__init__(parent)
@@ -302,6 +303,7 @@ class OrderRow(QWidget):
 
     def _on_change(self, *_args) -> None:
         self.recalculate()
+        self.changed.emit()
 
     def recalculate(self) -> None:
         product = self.resolve_product()
@@ -561,6 +563,7 @@ class InvoicePage(QWidget):
         row.qty.setText(qty)
         row.delete_btn.clicked.connect(lambda: self.remove_row(row))
         row.enter_pressed.connect(lambda: self.add_row(focus=True))
+        row.changed.connect(self.update_totals)
         self.rows.append(row)
         self.rows_layout.insertWidget(self.rows_layout.count() - 1, row)
         self._renumber()
