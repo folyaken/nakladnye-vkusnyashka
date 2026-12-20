@@ -90,10 +90,13 @@ class FocusGlowFilter(QObject):
         self._target = parent
 
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.FocusIn:
-            set_glow(self._target, self._color, self._radius, 110)
-        elif event.type() == QEvent.FocusOut:
-            clear_glow(self._target)
+        try:
+            if event.type() == QEvent.FocusIn:
+                set_glow(self._target, self._color, self._radius, 110)
+            elif event.type() == QEvent.FocusOut:
+                clear_glow(self._target)
+        except RuntimeError:
+            pass  # виджет уже удалён (выход из приложения)
         return False
 
 
@@ -240,12 +243,31 @@ class ActionButton(QPushButton):
         self._pix = tinted_icon(icon, self._icon_color, self._glyph) if icon else QPixmap()
         self.update()
 
+    def _bold_metrics(self):
+        font = QFont(self.font()); font.setBold(True)
+        return QFontMetrics(font)
+
+    def _text_extent(self):
+        """(ширина текста, кол-во строк) по жирному шрифту — как при рисовании."""
+        text = self.text()
+        if not text:
+            return 0, 0
+        fm = self._bold_metrics()
+        paragraphs = text.split("\n")
+        w = max((fm.horizontalAdvance(p) for p in paragraphs), default=0) + 4
+        return w, len(paragraphs)
+
     def sizeHint(self):
         base = super().sizeHint()
-        width = base.width()
-        if not self._pix.isNull():
-            width += self._pix.width() + 8
-        return QSize(width, max(base.height(), 40))
+        text_w, nlines = self._text_extent()
+        has_pix = not self._pix.isNull()
+        gap = 8 if (has_pix and self.text()) else 0
+        width = (self._pix.width() if has_pix else 0) + gap + text_w + 24
+        height = max(40, nlines * self._bold_metrics().height() + 12)
+        return QSize(max(width, base.width()), max(height, base.height(), 40))
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
 
     def enterEvent(self, event):
         self.update(); super().enterEvent(event)
@@ -308,7 +330,7 @@ class ActionButton(QPushButton):
         font = QFont(self.font()); font.setBold(True)
         fm = QFontMetrics(font)
         gap = 8 if (has_pix and text) else 0
-        max_text_w = max(40, self.width() - (self._glyph + gap if has_pix else 0) - 12)
+        max_text_w = max(40, self.width() - (self._glyph + gap if has_pix else 0) - 24)
         lines: list = []
         for paragraph in text.split("\n"):
             cur = ""
@@ -397,6 +419,8 @@ class FieldComboBox(QComboBox):
         completer.setCaseSensitivity(Qt.CaseInsensitive)
         completer.setFilterMode(Qt.MatchContains)   # «маф» → все совпадения
         completer.popup().setObjectName("suggestions")
+        completer.setModel(self.model())            # без модели подсказки пустые
+        completer.setCompletionColumn(0)
         self.setCompleter(completer)
 
     def paintEvent(self, event):

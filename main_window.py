@@ -21,7 +21,7 @@ import pages
 import theme
 import widgets
 from widgets import (ghost_button, icon_button, pill_button, clear_glow,
-                     set_glow, tinted_icon)
+                     set_glow, set_button_icon, tinted_icon)
 
 
 def window_icon():
@@ -39,13 +39,15 @@ class ShadowFrame(QFrame):
     """Обёртка окна: мягкая тень под рамкой (окно безрамочное)."""
 
     def paintEvent(self, event):
+        if self.window().isMaximized():
+            return  # развёрнутое окно занимает весь экран — тень не нужна
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen)
         for i in range(12, 0, -1):
             painter.setBrush(QColor(0, 0, 0, 9))
-            painter.drawRect(
-                self.rect().adjusted(16 - i, 14 - i, -(16 - i), -(16 - i)))
+            painter.drawRoundedRect(
+                self.rect().adjusted(16 - i, 14 - i, -(16 - i), -(16 - i)), 10, 10)
 
 
 class RootFrame(QFrame):
@@ -59,10 +61,14 @@ class RootFrame(QFrame):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         p = theme.current()
-        rect = self.rect().adjusted(1, 1, -1, -1)
         painter.setBrush(QColor(p["bg"]))
+        if self.window().isMaximized():
+            painter.setPen(Qt.NoPen)
+            painter.drawRect(self.rect())  # весь экран, без зазоров
+            return
+        rect = self.rect().adjusted(1, 1, -1, -1)
         painter.setPen(QPen(QColor(p["border_soft"]), 1))
-        painter.drawRect(rect)
+        painter.drawRoundedRect(rect, 8, 8)
 
 
 class TitleBar(QFrame):
@@ -137,7 +143,12 @@ class TitleBar(QFrame):
         if not self._waves.isNull():
             painter = QPainter(self)
             painter.setRenderHint(QPainter.Antialiasing)
-            painter.setClipRect(self.rect())
+            path = QPainterPath()
+            path.setFillRule(Qt.WindingFill)
+            radius = 0 if self.window().isMaximized() else 8
+            path.addRoundedRect(QRectF(self.rect()), radius, radius)
+            path.addRect(QRectF(0, 8, self.width(), self.height() - 8))
+            painter.setClipPath(path)
             painter.setOpacity(0.85)
             painter.drawPixmap(self.rect(), self._waves)
 
@@ -330,13 +341,17 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.WindowStateChange:
             self.title_bar.update_max_icon()
-            if self.isMaximized():
+            maximized = self.isMaximized()
+            if maximized:
                 self._outer.setContentsMargins(0, 0, 0, 0)
-                screen = self.screen() or QApplication.primaryScreen()
-                if screen:
-                    self.setGeometry(screen.availableGeometry())
             else:
                 self._outer.setContentsMargins(16, 14, 16, 16)
+            self.title_bar.setProperty("max", "1" if maximized else "0")
+            self.title_bar.style().unpolish(self.title_bar)
+            self.title_bar.style().polish(self.title_bar)
+            # НЕ трогаем геометрию: setGeometry сбивает состояние максимизации
+            # и возвращает теневые отступы — появляются зазоры по краям.
+            self.update()
 
     def showEvent(self, event):
         super().showEvent(event)
