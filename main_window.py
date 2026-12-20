@@ -12,9 +12,10 @@ import os
 from PySide6.QtCore import QEvent, QRectF, Qt, Signal
 from PySide6.QtGui import (QColor, QPainter, QPainterPath, QPen,
                            QPixmap)
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel,
-                               QMainWindow, QMenu,
-                               QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame,
+                               QHBoxLayout, QLabel, QMainWindow, QMenu,
+                               QPushButton, QStackedWidget, QVBoxLayout,
+                               QWidget)
 
 import core
 import pages
@@ -119,10 +120,6 @@ class TitleBar(QFrame):
         layout.addLayout(titles)
         layout.addStretch(1)
 
-        self.history_btn = pill_button("История", "history")
-        self.history_btn.clicked.connect(lambda: self.navigate.emit("history"))
-        layout.addWidget(self.history_btn)
-
         self.refresh_btn = ghost_button("Обновить товары", "refresh")
         self.refresh_btn.clicked.connect(self.refresh_requested.emit)
         layout.addWidget(self.refresh_btn)
@@ -224,11 +221,6 @@ class FooterBar(QFrame):
         layout.addWidget(version)
         layout.addStretch(1)
 
-        self.settings_btn = ghost_button("Настройки", "palette",
-                                         icon_color=widgets.ICON_ACCENT)
-        self.settings_btn.clicked.connect(lambda: self.navigate.emit("settings"))
-        layout.addWidget(self.settings_btn)
-
 
 class MainWindow(QMainWindow):
     """Главное окно: страницы + шапка + футер."""
@@ -274,7 +266,35 @@ class MainWindow(QMainWindow):
 
         self.footer = FooterBar()
         layout.addWidget(self.title_bar)
-        layout.addWidget(self.stack, 1)
+
+        self.side_nav = QFrame()
+        self.side_nav.setObjectName("sideNav")
+        self.side_nav.setFixedWidth(118)
+        nav_layout = QVBoxLayout(self.side_nav)
+        nav_layout.setContentsMargins(11, 14, 11, 14)
+        nav_layout.setSpacing(6)
+        self._nav_buttons = {}
+        self._nav_group = QButtonGroup(self)
+        self._nav_group.setExclusive(True)
+        for key, label, icon in (("invoice", "Главная", "home"),
+                                 ("history", "История", "history"),
+                                 ("buyers", "Покупатели", "person"),
+                                 ("products", "Товары", "box"),
+                                 ("settings", "Настройки", "gear")):
+            button = widgets.NavButton(label, icon)
+            button.clicked.connect(lambda _checked=False, k=key: self.show_page(k))
+            self._nav_group.addButton(button)
+            self._nav_buttons[key] = button
+            nav_layout.addWidget(button)
+        nav_layout.addStretch(1)
+
+        body = QWidget()
+        body_layout = QHBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(0)
+        body_layout.addWidget(self.side_nav)
+        body_layout.addWidget(self.stack, 1)
+        layout.addWidget(body, 1)
         layout.addWidget(self.footer)
         self.setCentralWidget(shadow)
 
@@ -307,14 +327,8 @@ class MainWindow(QMainWindow):
         self._sync_nav_glow(key)
 
     def _sync_nav_glow(self, key: str) -> None:
-        for button, active in ((self.footer.settings_btn, key == "settings"),
-                               (self.title_bar.history_btn, key == "history")):
-            if active:
-                set_glow(button, "#F42B8F", 22, 120)
-            else:
-                clear_glow(button)
-        if key == "history":
-            set_glow(self.title_bar.history_btn, "#F42B8F", 22, 120)
+        for nav_key, button in self._nav_buttons.items():
+            button.setChecked(nav_key == key)
 
     # --- тема ------------------------------------------------------------
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-VERSION = "2.4.6"
+VERSION = "2.4.7"
 
 # ---------------------------------------------------------------- палитры
 
@@ -97,27 +97,38 @@ QToolTip {{
 }}
 QScrollBar:vertical {{
     background: transparent;
-    width: 10px;
-    margin: 2px;
+    width: 12px;
+    margin: 3px;
 }}
 QScrollBar::handle:vertical {{
-    background: {p["border"]};
-    border-radius: 5px;
-    min-height: 32px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 {p["accent2"]}, stop:1 {p["accent"]});
+    border-radius: 6px;
+    min-height: 42px;
 }}
-QScrollBar::handle:vertical:hover {{ background: {p["accent2"]}; }}
+QScrollBar::handle:vertical:hover {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 {p["accent_hi"]}, stop:1 {p["accent2"]});
+}}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 QScrollBar:horizontal {{
     background: transparent;
-    height: 10px;
-    margin: 2px;
+    height: 12px;
+    margin: 3px;
 }}
 QScrollBar::handle:horizontal {{
-    background: {p["border"]};
-    border-radius: 5px;
-    min-width: 32px;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 {p["accent2"]}, stop:1 {p["accent"]});
+    border-radius: 6px;
+    min-width: 42px;
+}}
+QScrollBar::handle:horizontal:hover {{
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 {p["accent_hi"]}, stop:1 {p["accent2"]});
 }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: transparent; }}
 
 QMenu {{
     background: {p["panel"]};
@@ -225,18 +236,24 @@ QSpinBox:focus, QDoubleSpinBox:focus {{
 QLineEdit:disabled, QComboBox:disabled {{ color: {p["faint"]}; }}
 QComboBox::drop-down {{ border: none; width: 34px; }}
 QComboBox QAbstractItemView {{
-    background: {p["panel"]};
-    border: 1px solid {p["border"]};
-    border-radius: 12px;
-    padding: 6px;
+    background: {p["panel2"]};
+    border: 1px solid {p["border_soft"]};
+    border-radius: 14px;
+    padding: 8px;
+    margin: 2px 0px 0px 0px;
     selection-background-color: {p["accent_bg"]};
     selection-color: {p["accent_hi"]};
     outline: none;
 }}
 QComboBox QAbstractItemView::item {{
-    padding: 8px 14px;
-    border-radius: 8px;
-    min-height: 24px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    min-height: 26px;
+    color: {p["text"]};
+}}
+QComboBox QAbstractItemView::item:hover {{
+    background: {p["hover"]};
+    color: {p["white"]};
 }}
 QSpinBox::up-button, QDoubleSpinBox::up-button,
 QSpinBox::down-button, QDoubleSpinBox::down-button {{
@@ -330,16 +347,21 @@ QWidget#recordRow:hover {{ background: {p["hover"]}; }}
 
 /* ============================== подсказки/поиск ============================== */
 QListView#suggestions {{
-    background: {p["panel"]};
-    border: 1px solid {p["border"]};
-    border-radius: 12px;
-    padding: 6px;
+    background: {p["panel2"]};
+    border: 1px solid {p["border_soft"]};
+    border-radius: 14px;
+    padding: 8px;
     outline: none;
 }}
 QListView#suggestions::item {{
-    padding: 8px 12px;
-    border-radius: 8px;
-    min-height: 22px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    min-height: 26px;
+    color: {p["text"]};
+}}
+QListView#suggestions::item:hover {{
+    background: {p["hover"]};
+    color: {p["white"]};
 }}
 QListView#suggestions::item:selected {{
     background: {p["accent_bg"]};
@@ -371,6 +393,10 @@ QFrame#totalsCard QLabel#statValue {{ font-size: 17px; }}
 QComboBox QLineEdit {{ background: transparent; border: none; padding: 0 2px; }}
 
 /* заголовок окна (цвет зависит от темы) */
+#sideNav {{
+    background: {p["panel"]};
+    border-right: 1px solid {p["border_soft"]};
+}}
 #titleBar {{ border-radius: 8px 8px 0px 0px; }}
 #titleBar[max="1"] {{ border-radius: 0px; }}
 #titleLabel {{ font-size: 19px; font-weight: 700; color: {p["text"]}; }}

@@ -422,6 +422,8 @@ class FieldComboBox(QComboBox):
         completer.setModel(self.model())            # без модели подсказки пустые
         completer.setCompletionColumn(0)
         self.setCompleter(completer)
+        for popup in (completer.popup(), self.view().window()):
+            popup.setAttribute(Qt.WA_TranslucentBackground, True)
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -429,6 +431,50 @@ class FieldComboBox(QComboBox):
         icon = tinted_icon("chevron", ICON_ACCENT, 14)
         if not icon.isNull():
             painter.drawPixmap(self.width() - 26, (self.height() - 14) // 2, icon)
+
+class NavButton(QPushButton):
+    """Пункт бокового меню: иконка сверху, подпись снизу.
+
+    Активный пункт — розовая градиентная карточка (как на макете),
+    неакидный — прозрачный с приглушённой подписью.
+    """
+
+    def __init__(self, text: str, icon: str, parent=None):
+        super().__init__(text, parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(96, 78)
+        self._pix_on = tinted_icon(icon, ICON_WHITE, 22)
+        self._pix_off = tinted_icon(icon, ICON_MUTED, 22)
+
+    def paintEvent(self, event):
+        p = theme.current()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        hover = self.underMouse()
+        if self.isChecked():
+            grad = QLinearGradient(0, 0, 0, self.height())
+            grad.setColorAt(0.0, QColor("#FE64BC"))
+            grad.setColorAt(1.0, QColor(p["accent"]))
+            painter.setBrush(QBrush(grad))
+            painter.setPen(QPen(QColor(255, 255, 255, 70), 1))
+            pix, color = self._pix_on, QColor("#FFFFFF")
+        else:
+            painter.setBrush(QColor(p["hover"] if hover else Qt.transparent))
+            painter.setPen(Qt.NoPen)
+            pix = self._pix_on if hover else self._pix_off
+            color = QColor(p["white"] if hover else p["muted"])
+        painter.drawRoundedRect(rect, 14, 14)
+        painter.drawPixmap(int((self.width() - pix.width()) / 2), 13, pix)
+        font = QFont(self.font())
+        font.setBold(True)
+        font.setPointSizeF(10.5)
+        painter.setFont(font)
+        painter.setPen(QPen(color))
+        painter.drawText(QRect(0, 46, self.width(), 22),
+                         int(Qt.AlignHCenter | Qt.AlignTop), self.text())
+
 
 class NumBadge(QLabel):
     """Круглый бейдж номера строки — рисуется вручную (пилюля + белый текст)."""

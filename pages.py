@@ -611,6 +611,7 @@ class InvoicePage(QWidget):
         self.search_completer.setCompletionMode(QCompleter.PopupCompletion)
         self.search_completer.popup().setObjectName("suggestions")
         self.search_completer.activated.connect(self._pick_product)
+        self.search_completer.popup().setAttribute(Qt.WA_TranslucentBackground, True)
         self.search.setCompleter(self.search_completer)
         self.search.returnPressed.connect(self._search_enter)
 
@@ -714,6 +715,7 @@ class InvoicePage(QWidget):
         completer.setCompletionMode(QCompleter.PopupCompletion)
         completer.setFilterMode(Qt.MatchContains)   # «маф» → все совпадения
         completer.popup().setObjectName("suggestions")
+        completer.popup().setAttribute(Qt.WA_TranslucentBackground, True)
         self.buyer.setCompleter(completer)
 
     # --- заказ: сбор и создание ------------------------------------------------

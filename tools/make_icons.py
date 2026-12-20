@@ -46,6 +46,8 @@ ICONS_MAP = {
     "search": "search",
     "printer": "printer",
     "docs": "file-text",
+    "home": "house",
+    "gear": "settings",
 }
 
 
