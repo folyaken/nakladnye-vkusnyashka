@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-VERSION = "2.4.5"
+VERSION = "2.4.6"
 
 # ---------------------------------------------------------------- палитры
 
@@ -85,7 +85,7 @@ def build_stylesheet(p: Dict[str, str], font_family: str = FONT_FAMILY) -> str:
     font-size: 14px;
     color: {p["text"]};
 }}
-QMainWindow, QWidget#root, QDialog {{
+QWidget#root, QDialog {{
     background: {p["bg"]};
 }}
 QToolTip {{

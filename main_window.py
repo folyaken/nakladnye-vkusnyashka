@@ -44,10 +44,17 @@ class ShadowFrame(QFrame):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen)
-        for i in range(12, 0, -1):
-            painter.setBrush(QColor(0, 0, 0, 9))
-            painter.drawRoundedRect(
-                self.rect().adjusted(16 - i, 14 - i, -(16 - i), -(16 - i)), 10, 10)
+        # мягкая тень вокруг скруглённого корня: радиус растёт вместе со
+        # слоем, прозрачность затухает к краю — углы плавные, без чёрных вставок
+        root = self.rect().adjusted(16, 14, -16, -16)  # геометрия корня (radius 8)
+        layers = 14
+        for i in range(layers, 0, -1):
+            t = i / layers                                  # 1.0 снаружи → 1/layers у корня
+            spread = int(round(12 * t)) + 1                 # 13..2 px за край корня
+            alpha = int(round(2 + 10 * (1.0 - t)))          # снаружи почти прозрачно
+            rect = root.adjusted(-spread, -spread, spread, spread)
+            painter.setBrush(QColor(0, 0, 0, alpha))
+            painter.drawRoundedRect(rect, 8 + spread, 8 + spread)
 
 
 class RootFrame(QFrame):
