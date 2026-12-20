@@ -52,15 +52,33 @@ INVOICES_DIR = "Накладные"             # куда складывать 
 # ОФОРМЛЕНИЕ (светлая тема, крупные шрифты)
 # --------------------------------------------------------------------------
 
-if sys.platform.startswith("win"):
-    FAMILY = "Segoe UI"                 # основной текст
-    HEAD_FAMILY = "Segoe UI"            # заголовки — тот же шрифт, жирное начертание
-elif sys.platform == "darwin":
-    FAMILY = "Helvetica Neue"
-    HEAD_FAMILY = "Avenir Next"
-else:
-    FAMILY = "DejaVu Sans"
-    HEAD_FAMILY = "DejaVu Sans"
+def register_fonts() -> None:
+    """
+    Подключает шрифты Inter из папки fonts (в Windows — процессная регистрация,
+    права администратора не нужны). Если шрифтов нет — Tk подставит системный.
+    """
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        gdi32 = ctypes.WinDLL("gdi32")
+        for folder in (resource_path("fonts"), external_path("fonts")):
+            if not os.path.isdir(folder):
+                continue
+            for name in sorted(os.listdir(folder)):
+                if name.lower().endswith(".ttf"):
+                    # FR_PRIVATE = 0x10: шрифт виден только этой программе
+                    gdi32.AddFontResourceExW(ctypes.c_wchar_p(os.path.join(folder, name)),
+                                             0x10, None)
+            break
+    except Exception:
+        pass
+
+
+# Inter — современный шрифт с полной кириллицей (в комплекте, fonts/).
+# На системах без него Tk бесшовно подставит Segoe UI / системный шрифт.
+FAMILY = "Inter"
+HEAD_FAMILY = "Inter"
 
 # ==========================================================================
 # ДИЗАЙН-СИСТЕМА «BAKERY ATELIER — PREMIUM SOFT UI»
@@ -103,22 +121,25 @@ class DS:
     D_ROW = "#312834"
     D_DANGER = "#43272C"
 
-    # --- типографика ---
-    SIZE_H1 = 26                # заголовок окна
-    SIZE_H2 = 18                # заголовки секций
-    SIZE_BODY = 16              # основной текст
-    SIZE_SMALL = 13             # подписи
-    SIZE_NUM = 28               # крупные числа (итоги)
+    # --- типографика (Inter: чётко, крупно, с полной кириллицей) ---
+    SIZE_H1 = 28                # заголовок окна
+    SIZE_H2 = 20                # заголовки секций
+    SIZE_BODY = 17              # основной текст и таблица
+    SIZE_SMALL = 14             # подписи, вторичная информация
+    SIZE_NUM = 30               # крупные числа (итоги)
+    SIZE_BTN = 17               # текст кнопок
 
-    # --- метрики (единые для всех компонентов) ---
-    R_CARD = 22                 # скругление карточек
-    R_BUTTON = 26               # кнопок-пилюль
-    R_FIELD = 14                # полей ввода
-    R_BADGE = 14                # бейджей
+    # --- метрики: единая сетка, базовый шаг 4 px ---
+    R_CARD = 20                 # скругление карточек
+    R_BUTTON = 14               # кнопок (скруглённый прямоугольник — строже)
+    R_FIELD = 12                # полей ввода
+    R_BADGE = 10                # бейджей
     PAD = 22                    # внутренний отступ карточек
     GAP = 12                    # отступ между блоками
-    BTN_H = 50                  # высота кнопок
-    FIELD_H = 50                # высота полей ввода
+    BTN_H = 48                  # высота основных кнопок
+    BTN_H_S = 44                # высота вторичных кнопок
+    FIELD_H = 48                # высота полей ввода
+    ROW_H = 58                  # высота строки таблицы
 
 
 # Все цвета заданы парами (светлая тема, тёмная тема) — customtkinter
@@ -1036,16 +1057,17 @@ class MessageDialog(ctk.CTkToplevel):
         buttons.pack(fill="x", padx=28, pady=(6, 22))
 
         if yes_no:
-            NeuButton(buttons, text="Нет", width=140, height=46, font=font(17, True, head=True),
-                      corner_radius=14, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
-                      text_color=COLOR_TEXT, command=self._on_no).pack(side="right")
-            NeuButton(buttons, text="Да", width=140, height=46, font=font(17, True, head=True),
-                      corner_radius=14, fg_color=COLOR_RED, hover_color=COLOR_RED_HOVER,
+            secondary_button(buttons, "Нет", self._on_no,
+                             width=135, height=DS.BTN_H).pack(side="right")
+            # опасное действие — единственная яркая красная кнопка
+            NeuButton(buttons, text="Да, удалить", width=175, height=DS.BTN_H,
+                      font=font(DS.SIZE_BTN, True, head=True),
+                      corner_radius=DS.R_BUTTON, fg_color=COLOR_RED,
+                      hover_color=COLOR_RED_HOVER,
                       command=self._on_yes).pack(side="right", padx=(0, 12))
         else:
-            NeuButton(buttons, text="Понятно", width=180, height=46, font=font(17, True, head=True),
-                      corner_radius=14, fg_color=COLOR_BLUE, hover_color=COLOR_BLUE_HOVER,
-                      command=self._on_yes).pack(side="right")
+            soft_button(buttons, "Понятно", self._on_yes,
+                        width=180, height=DS.BTN_H, icon="check").pack(side="right")
 
         self.bind("<Return>", lambda _event: self._on_yes())
         self.bind("<Escape>", lambda _event: self._on_no())
@@ -1125,12 +1147,10 @@ class InputDialog(ctk.CTkToplevel):
 
         buttons = ctk.CTkFrame(self, fg_color="transparent")
         buttons.pack(fill="x", padx=28, pady=(6, 22))
-        NeuButton(buttons, text="Отмена", width=150, height=46, font=font(17, True, head=True),
-                  corner_radius=14, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
-                  text_color=COLOR_TEXT, command=self._on_cancel).pack(side="right")
-        NeuButton(buttons, text="Добавить", width=170, height=46, font=font(17, True, head=True),
-                  corner_radius=14, fg_color=COLOR_GREEN, hover_color=COLOR_GREEN_HOVER,
-                  command=self._on_ok).pack(side="right", padx=(0, 12))
+        secondary_button(buttons, "Отмена", self._on_cancel,
+                         width=145, height=DS.BTN_H).pack(side="right")
+        soft_button(buttons, "Добавить", self._on_ok,
+                    width=175, height=DS.BTN_H, icon="plus").pack(side="right", padx=(0, 12))
 
         self.bind("<Return>", lambda _event: self._on_ok())
         self.bind("<Escape>", lambda _event: self._on_cancel())
@@ -1306,14 +1326,15 @@ class NeuCard(ctk.CTkFrame):
     """
 
     SHADOW_PAD = 26        # запас вокруг карточки под размытие
-    SHADOW_ALPHA = 120     # насколько заметна тень
-    SHADOW_BLUR = 8
+    SHADOW_ALPHA = 70      # лёгкая тень — только для «парящих» элементов
+    SHADOW_BLUR = 10
 
-    def __init__(self, master, corner_radius: int = 26, shadow: bool = True,
+    def __init__(self, master, corner_radius: int = 20, shadow: bool = False,
                  shadow_offset: int = 8, **kwargs):
+        # по умолчанию — тонкая граница вместо тени (чище и быстрее)
         kwargs.setdefault("fg_color", COLOR_CARD)
         kwargs.setdefault("border_width", 1)
-        kwargs.setdefault("border_color", COLOR_HIGHLIGHT)
+        kwargs.setdefault("border_color", COLOR_BORDER)
         super().__init__(master, corner_radius=corner_radius, **kwargs)
         self._radius = corner_radius
         self._shadow_offset = shadow_offset
@@ -1487,8 +1508,8 @@ class SuggestBox:
             except Exception:
                 pass
             self.top.configure(fg_color=COLOR_BG)
-            self._panel = ctk.CTkFrame(self.top, corner_radius=14, fg_color=COLOR_CARD,
-                                       border_width=1, border_color=COLOR_BORDER)
+            self._panel = NeuCard(self.top, corner_radius=14, shadow=True,
+                                  shadow_offset=6)
             self._panel.pack(padx=2, pady=2)
 
         for button in self._buttons:
@@ -1560,40 +1581,64 @@ class SuggestBox:
 # КОМПОНЕНТЫ ДИЗАЙН-СИСТЕМЫ (переиспользуемые, единые стили)
 # ==========================================================================
 
-def primary_button(master, text: str, command, width: int = 220,
-                   height: int = DS.BTN_H, icon: str = None, big: bool = False):
-    """Главная акцентная кнопка-пилюля."""
-    image = load_icon(icon, 18, "#FFFFFF", "#FFFFFF") if icon else None
-    return NeuButton(master, text=f" {text}" if image else text,
+def primary_button(master, text: str, command, width: int = 300,
+                   height: int = DS.BTN_H, icon: str = None):
+    """ГЛАВНОЕ действие — сплошная ягодная кнопка. Используется один раз на экране."""
+    image = load_icon(icon, 20, "#FFFFFF", "#FFFFFF") if icon else None
+    return NeuButton(master, text=f"  {text}" if image else text,
                      image=image, compound="left" if image else "center",
                      width=width, height=height,
-                     font=font(18 if big else 16, True, head=True),
-                     corner_radius=height // 2, fg_color=COLOR_GREEN,
+                     font=font(DS.SIZE_BTN, True, head=True),
+                     corner_radius=DS.R_BUTTON, fg_color=COLOR_GREEN,
                      hover_color=COLOR_GREEN_HOVER, command=command)
 
 
-def secondary_button(master, text: str, command, width: int = 190,
-                     height: int = DS.BTN_H, icon: str = None):
-    """Вторичная кнопка: светлая поверхность с тонкой границей."""
-    image = load_icon(icon, 18, DS.L_ACCENT, DS.D_ACCENT) if icon else None
-    return NeuButton(master, text=f" {text}" if image else text,
+def soft_button(master, text: str, command, width: int = 170,
+                height: int = DS.BTN_H_S, icon: str = None):
+    """Важное, но не главное действие: мягкая ягодная заливка."""
+    image = load_icon(icon, 20, DS.L_ACCENT, DS.D_ACCENT) if icon else None
+    return NeuButton(master, text=f"  {text}" if image else text,
                      image=image, compound="left" if image else "center",
-                     width=width, height=height, font=font(15, True, head=True),
-                     corner_radius=height // 2, fg_color=COLOR_GREY,
-                     hover_color=COLOR_GREY_HOVER, text_color=COLOR_TEXT,
+                     width=width, height=height,
+                     font=font(DS.SIZE_BTN - 1, True, head=True),
+                     corner_radius=DS.R_BUTTON, fg_color=COLOR_ACCENT_BG,
+                     hover_color=COLOR_GREY_HOVER, text_color=COLOR_BLUE,
+                     command=command)
+
+
+def secondary_button(master, text: str, command, width: int = 190,
+                     height: int = DS.BTN_H_S, icon: str = None):
+    """Тихая кнопка: прозрачная с тонкой границей (не привлекает внимания)."""
+    image = load_icon(icon, 19, DS.L_MUTED, DS.D_MUTED) if icon else None
+    return NeuButton(master, text=f"  {text}" if image else text,
+                     image=image, compound="left" if image else "center",
+                     width=width, height=height,
+                     font=font(DS.SIZE_BTN - 1, True, head=True),
+                     corner_radius=DS.R_BUTTON, fg_color=COLOR_CARD,
+                     hover_color=COLOR_GREY_HOVER, text_color=COLOR_MUTED,
                      border_width=1, border_color=COLOR_BORDER, command=command)
 
 
 def cream_button(master, text: str, command, width: int = 235,
-                 height: int = DS.BTN_H, icon: str = None):
-    """Кремовая кнопка — тёплый акцент."""
-    image = load_icon(icon, 17, DS.L_ACCENT, DS.D_ACCENT) if icon else None
-    return NeuButton(master, text=f" {text}" if image else text,
+                 height: int = DS.BTN_H_S, icon: str = None):
+    """Тёплая кремовая кнопка — редкое действие (добавить покупателя)."""
+    image = load_icon(icon, 19, DS.L_ACCENT, DS.D_ACCENT) if icon else None
+    return NeuButton(master, text=f"  {text}" if image else text,
                      image=image, compound="left" if image else "center",
-                     width=width, height=height, font=font(15, True, head=True),
-                     corner_radius=height // 2, fg_color=COLOR_WARM_BG,
+                     width=width, height=height,
+                     font=font(DS.SIZE_BTN - 1, True, head=True),
+                     corner_radius=DS.R_BUTTON, fg_color=COLOR_WARM_BG,
                      hover_color=COLOR_GREY_HOVER, text_color=COLOR_WARM,
                      command=command)
+
+
+def danger_button(master, icon: str, command, size: int = 42):
+    """Опасное действие (удалить) — тихое, краснеет только при наведении."""
+    image = load_icon(icon, 18, "#C24040", "#E58282") if icon else None
+    return NeuButton(master, text="" if image else "✕", image=image,
+                     width=size, height=size,
+                     corner_radius=DS.R_BUTTON, fg_color=COLOR_DANGER_BG,
+                     hover_color=COLOR_RED, command=command)
 
 
 def app_entry(master, var, placeholder: str = "", height: int = DS.FIELD_H,
@@ -1611,21 +1656,21 @@ def app_entry(master, var, placeholder: str = "", height: int = DS.FIELD_H,
     return entry
 
 
-def section_header(master, icon_name: str, title: str, icon_size: int = 22):
-    """Заголовок секции: иконка + текст (в строке, без плашки)."""
+def section_header(master, icon_name: str, title: str, icon_size: int = 24):
+    """Заголовок секции: выразительная иконка + текст."""
     frame = ctk.CTkFrame(master, fg_color="transparent")
     bare_icon(frame, icon_name, icon_size, DS.L_ACCENT, DS.D_ACCENT
-              ).grid(row=0, column=0, padx=(0, 10))
+              ).grid(row=0, column=0, padx=(0, 12))
     ctk.CTkLabel(frame, text=title, font=font(DS.SIZE_H2, True, head=True),
                  text_color=COLOR_TEXT).grid(row=0, column=1)
     return frame
 
 
 def badge_label(master, text: str):
-    """Бейдж-пилюля (счётчик позиций)."""
+    """Бейдж-плашка (счётчик позиций)."""
     return ctk.CTkLabel(master, text=text, font=font(DS.SIZE_SMALL, True, head=True),
                         text_color=COLOR_BLUE, fg_color=COLOR_ACCENT_BG,
-                        corner_radius=DS.R_BADGE, height=28, width=120)
+                        corner_radius=DS.R_BADGE, height=30, width=130)
 
 
 class Toast(ctk.CTkToplevel):
@@ -1692,72 +1737,72 @@ class OrderRow:
         self.total: float = 0.0
         self.line_weight: Optional[float] = None  # кол-во × вес упаковки, кг
 
-        self.frame = ctk.CTkFrame(parent, corner_radius=16, border_width=1,
-                                  border_color=COLOR_HIGHLIGHT)
+        self.frame = ctk.CTkFrame(parent, corner_radius=DS.R_FIELD, border_width=1,
+                                  border_color=COLOR_BORDER)
         self.frame.grid_columnconfigure(1, weight=1)
 
-        self.number_label = ctk.CTkLabel(self.frame, text="1", width=32, height=32,
-                                         corner_radius=16, fg_color=COLOR_BLUE,
-                                         text_color="#FFFFFF", font=font(14, True, head=True))
+        self.number_label = ctk.CTkLabel(self.frame, text="1", width=34, height=34,
+                                         corner_radius=DS.R_BADGE, fg_color=COLOR_BLUE,
+                                         text_color="#FFFFFF",
+                                         font=font(DS.SIZE_SMALL + 1, True, head=True))
 
         # товар: поле + стрелочка со списком подсказок
         self.product_var = ctk.StringVar(master=app, value="")
         product_cell = ctk.CTkFrame(self.frame, fg_color="transparent")
         product_cell.grid_columnconfigure(0, weight=1)
         self.product_box = ctk.CTkEntry(
-            product_cell, textvariable=self.product_var, font=font(16),
-            height=44, corner_radius=12, fg_color=COLOR_INSET,
+            product_cell, textvariable=self.product_var, font=font(DS.SIZE_BODY),
+            height=46, corner_radius=DS.R_FIELD, fg_color=COLOR_INSET,
             border_color=COLOR_BORDER, border_width=1,
-            placeholder_text="Выберите товар...",
+            placeholder_text="Начните вводить название товара…",
         )
-        self.product_box.grid(row=0, column=0, sticky="ew", padx=(0, 6))
+        self.product_box.grid(row=0, column=0, sticky="ew")
         # живые подсказки: печатаем «мак» — под полем сразу подходящие товары
         self.suggest = SuggestBox(self.product_box, self.product_var,
                                   lambda: self.app.product_names)
-        NeuButton(product_cell, text="▾", width=38, height=42, font=font(15, True),
-                  corner_radius=12, fg_color=COLOR_INSET,
-                  hover_color=COLOR_GREY_HOVER, text_color=("#7A6470", "#9C7E8E"),
+        chevron_img = load_icon("chevron", 18, DS.L_MUTED, DS.D_MUTED)
+        NeuButton(product_cell, text="" if chevron_img else "▾", image=chevron_img,
+                  width=46, height=46, corner_radius=DS.R_FIELD, fg_color=COLOR_INSET,
+                  hover_color=COLOR_GREY_HOVER, text_color=COLOR_MUTED,
+                  border_width=1, border_color=COLOR_BORDER,
                   command=self.suggest.open).grid(row=0, column=1)
 
         # количество: [−] 1 [+]
         self.qty_var = ctk.StringVar(master=app, value="1")
         qty_cell = ctk.CTkFrame(self.frame, fg_color="transparent")
-        minus_img = load_icon("minus", 16, "#E8478F", "#F06BA8")
-        plus_img = load_icon("plus", 16, "#E8478F", "#F06BA8")
+        minus_img = load_icon("minus", 18, DS.L_ACCENT, DS.D_ACCENT)
+        plus_img = load_icon("plus", 18, DS.L_ACCENT, DS.D_ACCENT)
         NeuButton(qty_cell, text="" if minus_img else "−", image=minus_img,
-                  width=38, height=38, font=font(17, True), corner_radius=19,
+                  width=40, height=42, corner_radius=DS.R_FIELD,
                   fg_color=COLOR_ACCENT_BG, hover_color=COLOR_GREY_HOVER,
                   text_color=COLOR_BLUE,
                   command=lambda: self.step_qty(-1)).grid(row=0, column=0)
         self.qty_entry = ctk.CTkEntry(
-            qty_cell, textvariable=self.qty_var, font=font(16), justify="center",
-            height=40, width=66, corner_radius=12, fg_color=COLOR_INSET,
-            border_color=COLOR_BORDER, border_width=1,
+            qty_cell, textvariable=self.qty_var, font=font(DS.SIZE_BODY, True),
+            justify="center", height=42, width=68, corner_radius=DS.R_FIELD,
+            fg_color=COLOR_INSET, border_color=COLOR_BORDER, border_width=1,
         )
-        self.qty_entry.grid(row=0, column=1, padx=8)
+        self.qty_entry.grid(row=0, column=1, padx=6)
         NeuButton(qty_cell, text="" if plus_img else "+", image=plus_img,
-                  width=38, height=38, font=font(17, True), corner_radius=19,
+                  width=40, height=42, corner_radius=DS.R_FIELD,
                   fg_color=COLOR_ACCENT_BG, hover_color=COLOR_GREY_HOVER,
                   text_color=COLOR_BLUE,
                   command=lambda: self.step_qty(1)).grid(row=0, column=2)
         self.qty_cell = qty_cell
         self.product_cell = product_cell
 
-        self.weight_label = ctk.CTkLabel(self.frame, text="—", font=font(16),
-                                         text_color=COLOR_MUTED, width=W_WEIGHT, anchor="e")
+        self.weight_label = ctk.CTkLabel(self.frame, text="—", font=font(DS.SIZE_BODY),
+                                         text_color=COLOR_MUTED, width=W_WEIGHT,
+                                         anchor="e")
 
-        self.price_label = ctk.CTkLabel(self.frame, text="—", font=font(16),
-                                        text_color=COLOR_MUTED, width=W_PRICE, anchor="e")
-        self.sum_label = ctk.CTkLabel(self.frame, text="—", font=font(16, True),
+        self.price_label = ctk.CTkLabel(self.frame, text="—", font=font(DS.SIZE_BODY),
+                                        text_color=COLOR_MUTED, width=W_PRICE,
+                                        anchor="e")
+        self.sum_label = ctk.CTkLabel(self.frame, text="—",
+                                      font=font(DS.SIZE_BODY, True),
                                       text_color=COLOR_TEXT, width=W_SUM, anchor="e")
 
-        cross_img = load_icon("cross", 18, "#C2453D", "#F0A0A0")
-        self.delete_button = NeuButton(
-            self.frame, text="" if cross_img else "✕", image=cross_img,
-            width=42, height=42, font=font(16, True),
-            corner_radius=21, fg_color=COLOR_DANGER_BG, hover_color=COLOR_RED,
-            text_color=("#C2453D", "#F0A0A0"), command=self.remove,
-        )
+        self.delete_button = danger_button(self.frame, "cross", self.remove, size=42)
 
         self.product_var.trace_add("write", self._on_product_changed)
         self.qty_var.trace_add("write", self._on_qty_changed)
@@ -2000,7 +2045,7 @@ class HistoryWindow(ctk.CTkToplevel):
         weight = record.get("total_weight")
         weight_text = f"  ·  вес {format_weight(weight, suffix=True)}" if weight else ""
 
-        frame = NeuCard(self.list_frame, corner_radius=16, shadow=2)
+        frame = NeuCard(self.list_frame, corner_radius=14)
         self._add(frame).grid(row=row, column=0, sticky="ew", padx=6, pady=4)
         frame.grid_columnconfigure(1, weight=1)
         frame.bind("<Enter>",
@@ -2022,17 +2067,14 @@ class HistoryWindow(ctk.CTkToplevel):
             text=f"{date.strftime('%H:%M')}  ·  {format_money(total)} руб.{weight_text}",
             font=font(14), text_color=COLOR_MUTED, anchor="w")).pack(anchor="w", pady=(2, 0))
 
-        self._add(NeuButton(
-            frame, text="Открыть", width=130, height=44, font=font(15, True, head=True),
-            corner_radius=14, fg_color=COLOR_GREY, hover_color=COLOR_GREY_HOVER,
-            text_color=COLOR_TEXT,
-            command=lambda r=record: self._open(r, auto_print=False)
+        self._add(secondary_button(
+            frame, "Открыть", lambda r=record: self._open(r, auto_print=False),
+            width=125, height=DS.BTN_H_S, icon="docs",
         )).grid(row=0, column=2, padx=(4, 8), pady=10)
 
-        self._add(NeuButton(
-            frame, text="Печать", width=130, height=44, font=font(15, True, head=True),
-            corner_radius=14, fg_color=COLOR_GREEN, hover_color=COLOR_GREEN_HOVER,
-            command=lambda r=record: self._open(r, auto_print=True)
+        self._add(soft_button(
+            frame, "Печать", lambda r=record: self._open(r, auto_print=True),
+            width=125, height=DS.BTN_H_S, icon="printer",
         )).grid(row=0, column=3, padx=(0, 12), pady=10)
 
     # --- действия ----------------------------------------------------------
@@ -2073,7 +2115,7 @@ class App(ctk.CTk):
 
         self.title(APP_TITLE)
         self.geometry(self._centered_geometry(1360, 860))
-        self.minsize(1040, 660)   # влезает даже на 1366×768 и при масштабе 125%
+        self.minsize(980, 560)    # логические пиксели: влезает и при масштабе 125%
         self.report_callback_exception = self._on_unhandled_error
         self._set_window_icon()
         load_background(self)
@@ -2112,11 +2154,17 @@ class App(ctk.CTk):
                     pass
 
     def _centered_geometry(self, width: int, height: int) -> str:
+        """
+        Центрирует окно и не даёт ему вылезти за экран.
+        ВАЖНО: geometry() у customtkinter сам масштабирует числа (при 125%
+        окно растёт), поэтому работаем в «логических» пикселях —
+        размеры экрана переводим обратным преобразованием.
+        """
         try:
-            screen_w = self.winfo_screenwidth()
-            screen_h = self.winfo_screenheight()
-            width = min(width, screen_w - 80)
-            height = min(height, screen_h - 100)
+            screen_w = self._reverse_window_scaling(self.winfo_screenwidth())
+            screen_h = self._reverse_window_scaling(self.winfo_screenheight())
+            width = min(width, screen_w - 24)
+            height = min(height, screen_h - 32)
             x = max((screen_w - width) // 2, 0)
             y = max((screen_h - height) // 3, 0)
             return f"{width}x{height}+{x}+{y}"
@@ -2313,72 +2361,65 @@ class App(ctk.CTk):
     # --- интерфейс --------------------------------------------------------
 
     def _build_header(self) -> None:
-        header = NeuCard(self, corner_radius=26)
-        header.grid(row=0, column=0, sticky="ew", padx=26, pady=(20, 14))
+        header = NeuCard(self)
+        header.grid(row=0, column=0, sticky="ew", padx=DS.GAP, pady=(DS.GAP, DS.GAP - 2))
         header.grid_columnconfigure(1, weight=1)
 
-        logo = load_logo_image(58)
+        logo = load_logo_image(48)
         if logo is not None:
-            chip = ctk.CTkFrame(header, corner_radius=18, fg_color=COLOR_WARM_BG,
-                                width=66, height=66)
+            chip = ctk.CTkFrame(header, corner_radius=12, fg_color=COLOR_WARM_BG,
+                                width=54, height=54)
             chip.grid_propagate(False)
             ctk.CTkLabel(chip, text="", image=logo, fg_color="transparent",
-                         width=66, height=66).place(relx=0.5, rely=0.5, anchor="center")
-            chip.grid(row=0, column=0, padx=(26, 0), pady=18)
-            title_padx = (18, 10)
+                         width=54, height=54).place(relx=0.5, rely=0.5, anchor="center")
+            chip.grid(row=0, column=0, padx=(DS.PAD, 0), pady=12)
+            title_padx = (14, 10)
         else:
-            title_padx = (26, 10)
+            title_padx = (DS.PAD, 10)
 
         titles = ctk.CTkFrame(header, fg_color="transparent")
-        titles.grid(row=0, column=1, sticky="w", padx=title_padx, pady=16)
-        ctk.CTkLabel(titles, text=APP_TITLE, font=font(30, True, head=True),
+        titles.grid(row=0, column=1, sticky="w", padx=title_padx, pady=10)
+        ctk.CTkLabel(titles, text=APP_TITLE, font=font(DS.SIZE_H1, True, head=True),
                      text_color=COLOR_TEXT, anchor="w").pack(anchor="w")
 
         subtitle = ctk.CTkFrame(titles, fg_color="transparent")
-        subtitle.pack(anchor="w", pady=(5, 0))
-        bare_icon(subtitle, "calendar", 16, "#5C404C", "#EBC9D8"
+        subtitle.pack(anchor="w", pady=(3, 0))
+        bare_icon(subtitle, "calendar", 16, DS.L_MUTED, DS.D_MUTED
                   ).grid(row=0, column=0, padx=(0, 8))
         today = datetime.now()
         ctk.CTkLabel(subtitle,
                      text=f"Пекарня «Вкусняшка» · {today.day} {MONTHS_RU[today.month - 1]} {today.year}",
-                     font=font(15), text_color=COLOR_MUTED, anchor="w"
+                     font=font(DS.SIZE_SMALL), text_color=COLOR_MUTED, anchor="w"
                      ).grid(row=0, column=1)
 
-        white_icon = ("#FFFFFF", "#FFFFFF")
-        pink_icon = ("#E8478F", "#F06BA8")
-        primary_button(header, "История", self.open_history, width=175,
-                       icon="history").grid(row=0, column=2, padx=(10, 10), pady=16)
+        soft_button(header, "История", self.open_history, width=155,
+                    icon="history").grid(row=0, column=2, padx=(10, 10), pady=12)
 
         secondary_button(header, "Обновить товары", self.refresh_files,
-                         width=225, icon="box").grid(row=0, column=3, padx=(0, 10), pady=16)
+                         width=210, icon="box").grid(row=0, column=3, padx=(0, 10), pady=12)
 
         self.theme_button = secondary_button(header, "Тёмная тема", self.toggle_theme,
-                                             width=205, icon="palette")
-        self.theme_button.grid(row=0, column=4, padx=(0, 24), pady=16)
+                                             width=190, icon="palette")
+        self.theme_button.grid(row=0, column=4, padx=(0, DS.PAD), pady=12)
 
         self._sync_theme_button()
 
     def _build_buyer_card(self) -> None:
-        card = NeuCard(self, corner_radius=26)
-        card.grid(row=1, column=0, sticky="ew", padx=26, pady=(0, 14))
+        card = NeuCard(self)
+        card.grid(row=1, column=0, sticky="ew", padx=DS.GAP, pady=(0, DS.GAP - 2))
         card.grid_columnconfigure(0, weight=1)
 
         inner = ctk.CTkFrame(card, fg_color="transparent")
-        inner.grid(row=0, column=0, sticky="ew", padx=26, pady=18)
+        inner.grid(row=0, column=0, sticky="ew", padx=DS.PAD, pady=12)
         inner.grid_columnconfigure(0, weight=1)
 
-        caption = ctk.CTkFrame(inner, fg_color="transparent")
-        caption.grid(row=0, column=0, columnspan=2, sticky="w")
-        bare_icon(caption, "person", 18, "#5C404C", "#EBC9D8"
-                  ).grid(row=0, column=0, padx=(0, 9))
-        ctk.CTkLabel(caption, text="ПОКУПАТЕЛЬ — МАГАЗИН ИЛИ ИП",
-                     font=font(13, True, head=True),
-                     text_color=("#5C404C", "#EBC9D8"), anchor="w").grid(row=0, column=1)
+        section_header(inner, "person", "Покупатель — магазин или ИП"
+                       ).grid(row=0, column=0, columnspan=2, sticky="w")
 
         self.buyer_var = ctk.StringVar(master=self, value="")
         self.buyer_box = app_entry(inner, self.buyer_var,
-                                   placeholder="Выберите покупателя...", height=54)
-        self.buyer_box.grid(row=1, column=0, sticky="ew", padx=(0, 14), pady=(10, 0))
+                                   placeholder="Выберите покупателя...", height=DS.FIELD_H)
+        self.buyer_box.grid(row=1, column=0, sticky="ew", padx=(0, 12), pady=(8, 0))
         self.buyer_var.set("")
 
         # живые подсказки и по магазинам — пишем «ром» и видим «Магазин «Ромашка»»
@@ -2386,103 +2427,107 @@ class App(ctk.CTk):
                                         self._buyer_values)
 
         cream_button(inner, "Новый покупатель", self.add_buyer,
-                     width=245, height=54, icon="plus"
-                     ).grid(row=1, column=1, pady=(10, 0))
+                     width=235, height=DS.FIELD_H, icon="plus"
+                     ).grid(row=1, column=1, pady=(8, 0))
 
     def _build_table_card(self) -> None:
-        card = NeuCard(self, corner_radius=26)
-        card.grid(row=2, column=0, sticky="nsew", padx=26, pady=(0, 14))
+        card = NeuCard(self)
+        card.grid(row=2, column=0, sticky="nsew", padx=DS.GAP, pady=(0, DS.GAP - 2))
         card.grid_columnconfigure(0, weight=1)
         card.grid_rowconfigure(1, weight=1)
 
         caption = ctk.CTkFrame(card, fg_color="transparent")
-        caption.grid(row=0, column=0, columnspan=2, sticky="ew", padx=26, pady=(18, 2))
+        caption.grid(row=0, column=0, columnspan=2, sticky="ew",
+                     padx=DS.PAD, pady=(12, 2))
         caption.grid_columnconfigure(3, weight=1)   # статус прижат вправо
-        section_header(caption, "cart", "ЗАКАЗ", icon_size=24
-                       ).grid(row=0, column=0, sticky="w")
+        section_header(caption, "cart", "Заказ").grid(row=0, column=0, sticky="w")
         self.count_label = badge_label(caption, "0 позиций")
-        self.count_label.grid(row=0, column=1, padx=16)
-        self.status_label = ctk.CTkLabel(caption, text=self._status_text(), font=font(DS.SIZE_SMALL),
+        self.count_label.grid(row=0, column=1, padx=18)
+        self.status_label = ctk.CTkLabel(caption, text=self._status_text(),
+                                         font=font(DS.SIZE_SMALL),
                                          text_color=COLOR_MUTED, anchor="e")
         self.status_label.grid(row=0, column=3, sticky="e")
 
         self.rows_frame = ctk.CTkScrollableFrame(card, fg_color=COLOR_INSET,
-                                                 corner_radius=18, border_width=1,
-                                                 border_color=COLOR_SHADOW)
+                                                 corner_radius=16, border_width=1,
+                                                 border_color=COLOR_BORDER)
         self.rows_frame.grid(row=1, column=0, columnspan=2, sticky="nsew",
-                             padx=16, pady=(10, 0))
+                             padx=DS.PAD, pady=(8, 0))
         self.rows_frame.grid_columnconfigure(0, weight=1)
 
         header_line = ctk.CTkFrame(self.rows_frame, fg_color=COLOR_HEADER,
-                                   corner_radius=14)
-        header_line.grid(row=0, column=0, sticky="ew", padx=6, pady=(6, 8))
+                                   corner_radius=DS.R_FIELD)
+        header_line.grid(row=0, column=0, sticky="ew", padx=2, pady=(2, 8))
         header_line.grid_columnconfigure(1, weight=1)
         # ширины и отступы повторяют строки заказа — колонки не «разъезжаются»
         columns = (
-            ("№", 0, "center", 32, (12, 4), None),
-            ("Товар", 1, "w", None, 4, "ew"),
-            ("Кол-во", 2, "center", 165, 4, None),
-            ("Вес 1 шт", 3, "e", W_WEIGHT, 4, "e"),
-            ("Цена", 4, "e", W_PRICE, 4, "e"),
-            ("Сумма", 5, "e", W_SUM, 4, "e"),
-            ("", 6, "center", W_DEL, (4, 12), None),
+            ("№", 0, "center", 34, (14, 4), None),
+            ("Товар", 1, "w", None, 6, "ew"),
+            ("Кол-во", 2, "center", 165, 6, None),
+            ("Вес 1 шт", 3, "e", W_WEIGHT, 6, "e"),
+            ("Цена", 4, "e", W_PRICE, 6, "e"),
+            ("Сумма", 5, "e", W_SUM, 6, "e"),
+            ("", 6, "center", W_DEL, (6, 14), None),
         )
         for text, column, anchor, width, padx, sticky in columns:
-            ctk.CTkLabel(header_line, text=text, font=font(14, True, head=True),
+            ctk.CTkLabel(header_line, text=text, font=font(DS.SIZE_SMALL, True),
                          text_color=COLOR_MUTED, anchor=anchor,
                          width=width or 0).grid(row=0, column=column, padx=padx,
-                                                pady=10, sticky=sticky)
+                                                pady=12, sticky=sticky)
 
-        primary_button(card, "Добавить товар",
-                       command=lambda: self.add_row(focus=True),
-                       width=285, height=56, icon="plus", big=True
-                       ).grid(row=2, column=0, sticky="w", padx=24, pady=16)
+        soft_button(card, "Добавить товар",
+                    command=lambda: self.add_row(focus=True),
+                    width=250, height=DS.BTN_H, icon="plus"
+                    ).grid(row=2, column=0, sticky="w", padx=DS.PAD, pady=10)
 
-        ctk.CTkLabel(card, text="Подсказка: Enter в строке — сразу добавляет следующую",
-                     font=font(12), text_color=COLOR_MUTED, anchor="e"
-                     ).grid(row=2, column=1, sticky="e", padx=(10, 24))
+        ctk.CTkLabel(card, text="Enter в строке — добавить следующую",
+                     font=font(DS.SIZE_SMALL), text_color=COLOR_MUTED, anchor="e"
+                     ).grid(row=2, column=1, sticky="e", padx=(10, DS.PAD))
 
     def _build_footer(self) -> None:
-        footer = NeuCard(self, corner_radius=26)
-        footer.grid(row=3, column=0, sticky="ew", padx=26, pady=(0, 20))
+        footer = NeuCard(self)
+        footer.grid(row=3, column=0, sticky="ew", padx=DS.GAP, pady=(0, DS.GAP))
         footer.grid_columnconfigure(2, weight=1)
 
-        # ИТОГО — белая плашка с монетками
-        total_card = NeuCard(footer, corner_radius=20, shadow_offset=5,
-                             fg_color=COLOR_CARD, border_color=COLOR_BORDER)
-        total_card.grid(row=0, column=0, padx=(22, 12), pady=16, sticky="w")
-        icon_chip(total_card, "coins", COLOR_WARM_BG, "#B3822A", "#E4B76B",
-                  size=46, icon_size=23).grid(row=0, column=0, padx=(18, 0), pady=14)
+        # ИТОГО — плашка с монетками
+        total_card = NeuCard(footer, corner_radius=16, shadow=False,
+                             fg_color=COLOR_CARD)
+        total_card.grid(row=0, column=0, padx=(DS.PAD, 10), pady=10, sticky="w")
+        icon_chip(total_card, "coins", COLOR_WARM_BG, DS.L_ACCENT, DS.D_ACCENT,
+                  size=42, icon_size=22, radius=11).grid(row=0, column=0,
+                                                         padx=(14, 0), pady=10)
         total_texts = ctk.CTkFrame(total_card, fg_color="transparent")
-        total_texts.grid(row=0, column=1, padx=(12, 22), pady=12, sticky="w")
-        ctk.CTkLabel(total_texts, text="ИТОГО", font=font(13, True, head=True),
-                     text_color=COLOR_WARM).pack(anchor="w")
+        total_texts.grid(row=0, column=1, padx=(12, 18), pady=8, sticky="w")
+        ctk.CTkLabel(total_texts, text="ИТОГО", font=font(DS.SIZE_SMALL, True),
+                     text_color=COLOR_MUTED).pack(anchor="w")
         self.total_label = ctk.CTkLabel(total_texts, text="0,00 руб.",
-                                        font=font(28, True, head=True),
+                                        font=font(DS.SIZE_NUM, True, head=True),
                                         text_color=COLOR_TEXT)
-        self.total_label.pack(anchor="w")
+        self.total_label.pack(anchor="w", pady=(1, 0))
 
         # ВЕС ЗАКАЗА — кремовая плашка
-        weight_card = NeuCard(footer, corner_radius=20, shadow_offset=5,
-                              fg_color=COLOR_WARM_BG, border_color=COLOR_WARM_BG)
-        weight_card.grid(row=0, column=1, padx=12, pady=16, sticky="w")
-        icon_chip(weight_card, "scale", COLOR_CARD, "#B3822A", "#E4B76B",
-                  size=46, icon_size=23).grid(row=0, column=0, padx=(18, 0), pady=14)
+        weight_card = NeuCard(footer, corner_radius=16, shadow=False,
+                              fg_color=COLOR_WARM_BG)
+        weight_card.grid(row=0, column=1, padx=10, pady=10, sticky="w")
+        icon_chip(weight_card, "scale", COLOR_CARD, DS.L_ACCENT, DS.D_ACCENT,
+                  size=42, icon_size=22, radius=11).grid(row=0, column=0,
+                                                         padx=(14, 0), pady=10)
         weight_texts = ctk.CTkFrame(weight_card, fg_color="transparent")
-        weight_texts.grid(row=0, column=1, padx=(12, 22), pady=12, sticky="w")
-        ctk.CTkLabel(weight_texts, text="ВЕС ЗАКАЗА", font=font(13, True, head=True),
+        weight_texts.grid(row=0, column=1, padx=(12, 18), pady=8, sticky="w")
+        ctk.CTkLabel(weight_texts, text="ВЕС ЗАКАЗА", font=font(DS.SIZE_SMALL, True),
                      text_color=COLOR_WARM).pack(anchor="w")
-        self.weight_label = ctk.CTkLabel(weight_texts, text="—", font=font(22, True, head=True),
+        self.weight_label = ctk.CTkLabel(weight_texts, text="—",
+                                         font=font(24, True, head=True),
                                          text_color=COLOR_TEXT)
-        self.weight_label.pack(anchor="w")
+        self.weight_label.pack(anchor="w", pady=(1, 0))
 
         secondary_button(footer, "Очистить", self.clear_order,
-                         width=175, height=56, icon="refresh"
-                         ).grid(row=0, column=3, padx=(0, 12), pady=16)
+                         width=165, height=DS.BTN_H, icon="refresh"
+                         ).grid(row=0, column=3, padx=(0, 10), pady=10)
 
-        primary_button(footer, "Сформировать накладную  →", self.create_invoice,
-                       width=395, height=58, icon="check", big=True
-                       ).grid(row=0, column=4, padx=(0, 22), pady=16)
+        primary_button(footer, "Сформировать накладную", self.create_invoice,
+                       width=350, height=DS.BTN_H, icon="check"
+                       ).grid(row=0, column=4, padx=(0, DS.PAD), pady=10)
 
     # --- работа со строками ----------------------------------------------
 
