@@ -77,8 +77,8 @@ def register_fonts() -> None:
 
 # Inter — современный шрифт с полной кириллицей (в комплекте, fonts/).
 # На системах без него Tk бесшовно подставит Segoe UI / системный шрифт.
-FAMILY = "Inter"
-HEAD_FAMILY = "Inter"
+FAMILY = "Segoe UI"          # шрифт интерфейса по ТЗ (Tk подставит близкий)
+HEAD_FAMILY = "Segoe UI"
 
 # ==========================================================================
 # ДИЗАЙН-СИСТЕМА «BAKERY ATELIER — PREMIUM SOFT UI»
@@ -90,16 +90,16 @@ class DS:
     Тёмная тема — основная (по референсу), светлая — полноценная
     альтернатива (молочный фарфор + нежно-розовый)."""
 
-    # --- тёмная тема (основная) ---
-    D_BG = "#151317"            # глубокий тёмный фон
-    D_SURFACE = "#1D1A20"       # графитовые поверхности
-    D_CARD = "#242027"          # карточки
-    D_INPUT = "#2B2730"         # поля ввода
-    D_ACCENT = "#D94C91"        # акцент (розово-бордовый)
-    D_ACCENT2 = "#A63B70"       # вторичный акцент
-    D_TEXT = "#F5F0F4"          # основной текст
-    D_MUTED = "#A49AA6"         # вторичный текст
-    D_BORDER = "#39323D"        # тонкие границы
+    # --- тёмная тема (основная) — значения строго по ТЗ ---
+    D_BG = "#151117"            # глубокий тёмный фон
+    D_SURFACE = "#211923"       # поверхности
+    D_CARD = "#281C29"          # карточки
+    D_INPUT = "#302431"         # поля ввода
+    D_ACCENT = "#D94C91"        # основной акцент
+    D_ACCENT2 = "#A63B70"       # дополнительный акцент
+    D_TEXT = "#F5EDF3"          # основной текст
+    D_MUTED = "#A99BA8"         # вторичный текст
+    D_BORDER = "#44303F"        # границы
     D_ROW = "#211D24"           # чередование строк
     D_CREAM = "#2E2529"         # тёплая кремовая плашка (тёмный вариант)
 
@@ -125,10 +125,10 @@ class DS:
     SIZE_BTN = 16               # текст кнопок
 
     # --- метрики ---
-    R_CARD = 18                 # скругление карточек
-    R_BUTTON = 14               # кнопок
-    R_FIELD = 11                # полей ввода
-    R_BADGE = 9                 # бейджей
+    R_CARD = 16                 # скругление карточек
+    R_BUTTON = 12               # кнопок
+    R_FIELD = 10                # полей ввода
+    R_BADGE = 10                # бейджей
     PAD = 20                    # внутренний отступ секций
     GAP = 12                    # поля вокруг документа
     BTN_H = 48                  # высота основных кнопок
@@ -1636,7 +1636,7 @@ def _draw_face(size_w: int, size_h: int, text: str, icon_name, style: str,
         # (верх, низ, граница, текст, иконка)
         "primary": ((DS.D_ACCENT, DS.D_ACCENT2) if dark else (DS.L_ACCENT, DS.L_ACCENT2),
                     None, "#FFFFFF", "#FFFFFF"),
-        "soft": (((DS.D_INPUT, DS.D_CARD) if dark else ("#FFFFFF", DS.L_SURFACE)),
+        "soft": (((DS.D_INPUT, DS.D_INPUT) if dark else (DS.L_SURFACE, DS.L_SURFACE)),
                  DS.D_BORDER if dark else DS.L_BORDER,
                  DS.D_TEXT if dark else DS.L_TEXT,
                  DS.D_ACCENT if dark else DS.L_ACCENT),
@@ -1648,7 +1648,7 @@ def _draw_face(size_w: int, size_h: int, text: str, icon_name, style: str,
                   DS.D_BORDER if dark else DS.L_BORDER,
                   DS.D_TEXT if dark else DS.L_TEXT,
                   "#D8A868" if dark else "#B98A4B"),
-        "danger": ((("#C24040", "#A52F2F") if dark else ("#C24040", "#A52F2F")),
+        "danger": ((("#C24040", "#C24040") if dark else ("#C24040", "#C24040")),
                    None, "#FFFFFF", "#FFFFFF"),
         "danger-quiet": (((DS.D_INPUT, DS.D_INPUT) if dark else ("#F6E7E7", "#F6E7E7")),
                          DS.D_BORDER if dark else DS.L_BORDER,
@@ -2645,24 +2645,36 @@ class App(ctk.CTk):
             self.iconify()
         except Exception:
             pass
+        # страховка: если окно не свернулось (система без оконного менеджера) — прячем
+        try:
+            self.after(250, self._ensure_minimized)
+        except Exception:
+            pass
+
+    def _ensure_minimized(self) -> None:
+        try:
+            if self.winfo_viewable():
+                self.withdraw()
+        except Exception:
+            pass
 
     def toggle_maximize(self) -> None:
+        """
+        Разворачивание / восстановление размера.
+        Используем геометрию рабочей области — без пересоздания интерфейса
+        и без 'скачков': элементы просто растягиваются по правилам сетки.
+        """
         try:
             if self.maximized:
-                try:
-                    self.attributes("-zoomed", False)
-                except Exception:
-                    pass
                 self.geometry(self._restore_geometry or self._centered_geometry(1360, 860))
                 self.maximized = False
             else:
                 self._restore_geometry = self.geometry()
-                try:
-                    self.attributes("-zoomed", True)
-                except Exception:
-                    sw = self._reverse_window_scaling(self.winfo_screenwidth())
-                    sh = self._reverse_window_scaling(self.winfo_screenheight())
-                    self.geometry(f"{sw}x{sh}+0+0")
+                x, y, w, h = self._work_area()
+                self.geometry(f"{self._reverse_window_scaling(w)}x"
+                              f"{self._reverse_window_scaling(h)}+"
+                              f"{self._reverse_window_scaling(x)}+"
+                              f"{self._reverse_window_scaling(y)}")
                 self.maximized = True
         except Exception:
             pass
@@ -2670,6 +2682,23 @@ class App(ctk.CTk):
             self.title_bar.sync()
         except Exception:
             pass
+
+    def _work_area(self):
+        """Рабочая область экрана (без панели задач) в реальных пикселях."""
+        try:
+            import ctypes
+
+            class RECT(ctypes.Structure):
+                _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                            ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+            rect = RECT()
+            ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)
+            if rect.right > rect.left and rect.bottom > rect.top:
+                return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
+        except Exception:
+            pass
+        return 0, 0, self.winfo_screenwidth(), self.winfo_screenheight()
 
     def close_app(self, _event=None) -> None:
         try:
@@ -2860,52 +2889,55 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------------
     def _build_totals_bar(self) -> None:
-        """Итоги — часть интерфейса: сумма — главное число, вес — вторичен."""
+        """Итоги — часть интерфейса: сумма — главное число, вес — вторичен.
+        Ширины подобраны так, чтобы блок помещался и при масштабе 150%."""
         bar = ctk.CTkFrame(self.sheet, fg_color="transparent")
-        bar.grid(row=8, column=0, sticky="ew", padx=DS.PAD, pady=14)
+        bar.grid(row=8, column=0, sticky="ew", padx=DS.PAD, pady=12)
         bar.grid_columnconfigure(2, weight=1)
         self.totals_bar = bar
 
         total_box = ctk.CTkFrame(bar, fg_color="transparent")
         total_box.grid(row=0, column=0, sticky="w")
-        ctk.CTkLabel(total_box, text="ИТОГО", font=font(DS.SIZE_SMALL, True),
+        ctk.CTkLabel(total_box, text="ИТОГО", font=font(12, True),
                      text_color=COLOR_MUTED).grid(row=0, column=0, sticky="w")
         self.total_label = ctk.CTkLabel(total_box, text="0,00 руб.",
-                                        font=font(DS.SIZE_NUM, True, head=True),
+                                        font=font(28, True, head=True),
                                         text_color=COLOR_TEXT)
-        self.total_label.grid(row=0, column=1, padx=12)
+        self.total_label.grid(row=0, column=1, padx=10)
 
-        ctk.CTkFrame(bar, width=1, height=44, fg_color=COLOR_BORDER
-                     ).grid(row=0, column=1, padx=20, sticky="ns")
+        ctk.CTkFrame(bar, width=1, height=42, fg_color=COLOR_BORDER
+                     ).grid(row=0, column=1, padx=12, sticky="ns")
 
         weight_box = ctk.CTkFrame(bar, fg_color="transparent")
         weight_box.grid(row=0, column=2, sticky="w")
-        ctk.CTkLabel(weight_box, text="ВЕС ЗАКАЗА", font=font(DS.SIZE_SMALL, True),
+        ctk.CTkLabel(weight_box, text="ВЕС ЗАКАЗА", font=font(12, True),
                      text_color=COLOR_MUTED).grid(row=0, column=0, sticky="w")
         self.weight_label = ctk.CTkLabel(weight_box, text="—",
-                                         font=font(20, True, head=True),
+                                         font=font(18, True, head=True),
                                          text_color=COLOR_TEXT)
-        self.weight_label.grid(row=0, column=1, padx=12)
+        self.weight_label.grid(row=0, column=1, padx=10)
 
         secondary_button(bar, "Очистить", self.clear_order,
-                         width=150, height=DS.BTN_H, icon="refresh").grid(
+                         width=140, height=DS.BTN_H, icon="refresh").grid(
             row=0, column=3, padx=(0, 10))
         primary_button(bar, "Сформировать накладную", self.create_invoice,
-                       width=335, height=DS.BTN_H, icon="check").grid(row=0, column=4)
+                       width=320, height=DS.BTN_H, icon="check").grid(row=0, column=4)
 
-    # ------------------------------------------------------------------
     def _fit_height(self) -> None:
         """
-        Окно подстраивается под число позиций: при малом заказе нет пустых
-        областей, при большом — появляется прокрутка (до 8 строк без неё).
+        Подгоняет высоту ОКНА под содержимое списка.
+
+        Важно для стабильности при масштабировании:
+        - окно и таблица НИКОГДА не пересоздаются и не перестраиваются;
+        - список управляется сеткой (weight), а не жёсткой высотой;
+        - при развёрнутом окне подгонка не выполняется — никаких скачков.
         """
         try:
-            self.maxsize(100000, 100000)   # снимаем стартовую блокировку размера окна
+            if self.maximized:
+                return
             self.update_idletasks()
-            # высота списка — по реальным строкам
             rows_h = sum(r.frame.winfo_height() + 2 for r in self.rows) + 12
             table_real = min(max(rows_h, 64), 8 * 62 + 48)   # 8 строк — дальше прокрутка
-            # всё, кроме списка (панели, отступы, поля окна) — прямым замером
             viewport = self.rows_frame._parent_canvas.winfo_height()
             fixed = self.winfo_height() - viewport
             screen_h = self._reverse_window_scaling(self.winfo_screenheight())
