@@ -12,9 +12,12 @@ from __future__ import annotations
 import os
 from typing import Dict, Optional, Tuple
 
-from PySide6.QtCore import QObject, QRect, QRectF, QSize, Qt, QEvent
+from PySide6.QtCore import (Property, QEasingCurve, QEvent,
+                           QObject, QPropertyAnimation, QRect, QRectF,
+                           QSize, Qt)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QImage,
-                           QLinearGradient, QPainter, QPen, QPixmap)
+                           QLinearGradient, QPainter, QPainterPath, QPen,
+                           QPixmap)
 from PySide6.QtWidgets import (QComboBox, QCompleter, QFrame,
                                QGraphicsDropShadowEffect,
                                QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
@@ -233,6 +236,56 @@ class ActionButton(QPushButton):
         self._pix = tinted_icon(icon, icon_color, glyph) if icon else QPixmap()
         self.setCursor(Qt.PointingHandCursor)
         self.setAttribute(Qt.WA_Hover, True)
+        # --- анимации: сжатие при нажатии, блик при наведении, свечение ---
+        self._scale = 1.0    # масштаб кнопки («резинка» при нажатии)
+        self._shine = -0.2   # положение полосы блика (-0.2..1.2, вне зоны = выкл)
+        self._glow = 0.0     # прозрачность розового свечения 0..1
+        self._anims: Dict[str, QPropertyAnimation] = {}
+
+    # свойства, которыми управляют QPropertyAnimation
+    def get_scale(self) -> float:
+        return self._scale
+
+    def set_scale(self, value: float) -> None:
+        self._scale = value
+        self.update()
+
+    anim_scale = Property(float, get_scale, set_scale)
+
+    def get_shine(self) -> float:
+        return self._shine
+
+    def set_shine(self, value: float) -> None:
+        self._shine = value
+        self.update()
+
+    anim_shine = Property(float, get_shine, set_shine)
+
+    def get_glow(self) -> float:
+        return self._glow
+
+    def set_glow(self, value: float) -> None:
+        self._glow = value
+        self.update()
+
+    anim_glow = Property(float, get_glow, set_glow)
+
+    def _current(self, prop: str) -> float:
+        return {"anim_scale": self._scale, "anim_shine": self._shine,
+                "anim_glow": self._glow}[prop]
+
+    def _animate(self, prop: str, end: float, duration: int,
+                 easing=QEasingCurve.OutCubic, start: Optional[float] = None) -> None:
+        anim = self._anims.get(prop)
+        if anim is None:
+            anim = QPropertyAnimation(self, prop.encode(), self)
+            self._anims[prop] = anim
+        anim.stop()
+        anim.setDuration(duration)
+        anim.setEasingCurve(easing)
+        anim.setStartValue(self._current(prop) if start is None else start)
+        anim.setEndValue(end)
+        anim.start()
 
     def set_icon(self, icon: str, color: Optional[str] = None,
                  glyph: Optional[int] = None) -> None:
@@ -270,15 +323,22 @@ class ActionButton(QPushButton):
         return self.sizeHint()
 
     def enterEvent(self, event):
+        self._animate("anim_glow", 1.0, 250)                       # мягкое свечение
+        self._animate("anim_shine", 1.2, 380,                      # блик — один проход
+                      QEasingCurve.Linear, start=-0.2)
         self.update(); super().enterEvent(event)
 
     def leaveEvent(self, event):
+        self._animate("anim_glow", 0.0, 250)                       # свечение плавно гаснет
         self.update(); super().leaveEvent(event)
 
     def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self.isEnabled():
+            self._animate("anim_scale", 0.95, 120)                 # продавливание
         self.update(); super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):
+        self._animate("anim_scale", 1.0, 220, QEasingCurve.OutBack)  # отдача-«резинка»
         self.update(); super().mouseReleaseEvent(event)
 
     def paintEvent(self, event):
@@ -293,6 +353,22 @@ class ActionButton(QPushButton):
         down = self.isDown()
         radius = rect.height() / 2 if self._kind in (
             "pill", "primary", "ghost", "round", "close") else 10
+
+        # мягкое розовое свечение вокруг кнопки (плавно проявляется/гаснет)
+        if self._glow > 0.01 and self.isEnabled():
+            painter.setPen(Qt.NoPen)
+            for i in range(7, 0, -1):
+                alpha = int((2 + 3 * (7 - i)) * self._glow)
+                painter.setBrush(QColor(244, 43, 145, alpha))
+                painter.drawRoundedRect(rect.adjusted(-i, -i, i, i),
+                                        radius + i, radius + i)
+
+        # сжатие при нажатии («резинка»)
+        if abs(self._scale - 1.0) > 0.001:
+            cx, cy = self.width() / 2.0, self.height() / 2.0
+            painter.translate(cx, cy)
+            painter.scale(self._scale, self._scale)
+            painter.translate(-cx, -cy)
 
         if self._kind == "ghost":
             painter.setBrush(QColor(p["hover"] if hover else p["panel"]))
@@ -366,6 +442,22 @@ class ActionButton(QPushButton):
                 painter.drawText(QRect(int(x), int(y0 + i * line_h),
                                        int(text_w), int(line_h)),
                                  int(Qt.AlignCenter), line)
+
+        # световой блик: один проход полосы по кнопке при наведении
+        if -0.19 < self._shine < 1.19 and self.isEnabled():
+            path = QPainterPath()
+            path.addRoundedRect(rect, radius, radius)
+            painter.setClipPath(path)
+            band = rect.width() * 0.4
+            pos = (self._shine + 0.2) / 1.4
+            x0 = rect.left() - band + (rect.width() + band * 2) * pos
+            grad = QLinearGradient(x0, rect.top(), x0 + band * 0.55, rect.bottom())
+            grad.setColorAt(0.0, QColor(255, 255, 255, 0))
+            grad.setColorAt(0.5, QColor(255, 255, 255, 50))
+            grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+            painter.setClipping(True)
+            painter.fillRect(rect, grad)
+            painter.setClipping(False)
 
 
 def ghost_button(text: str, icon: Optional[str] = None,
@@ -446,6 +538,72 @@ class NavButton(QPushButton):
         self.setFixedSize(96, 78)
         self._pix_on = tinted_icon(icon, ICON_WHITE, 22)
         self._pix_off = tinted_icon(icon, ICON_MUTED, 22)
+        self._scale = 1.0
+        self._shine = -0.2
+        self._glow = 0.0
+        self._anims: Dict[str, QPropertyAnimation] = {}
+
+    def get_scale(self) -> float:
+        return self._scale
+
+    def set_scale(self, value: float) -> None:
+        self._scale = value
+        self.update()
+
+    anim_scale = Property(float, get_scale, set_scale)
+
+    def get_shine(self) -> float:
+        return self._shine
+
+    def set_shine(self, value: float) -> None:
+        self._shine = value
+        self.update()
+
+    anim_shine = Property(float, get_shine, set_shine)
+
+    def get_glow(self) -> float:
+        return self._glow
+
+    def set_glow(self, value: float) -> None:
+        self._glow = value
+        self.update()
+
+    anim_glow = Property(float, get_glow, set_glow)
+
+    def _current(self, prop: str) -> float:
+        return {"anim_scale": self._scale, "anim_shine": self._shine,
+                "anim_glow": self._glow}[prop]
+
+    def _animate(self, prop: str, end: float, duration: int,
+                 easing=QEasingCurve.OutCubic, start: Optional[float] = None) -> None:
+        anim = self._anims.get(prop)
+        if anim is None:
+            anim = QPropertyAnimation(self, prop.encode(), self)
+            self._anims[prop] = anim
+        anim.stop()
+        anim.setDuration(duration)
+        anim.setEasingCurve(easing)
+        anim.setStartValue(self._current(prop) if start is None else start)
+        anim.setEndValue(end)
+        anim.start()
+
+    def enterEvent(self, event):
+        self._animate("anim_glow", 1.0, 250)
+        self._animate("anim_shine", 1.2, 380, QEasingCurve.Linear, start=-0.2)
+        self.update(); super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._animate("anim_glow", 0.0, 250)
+        self.update(); super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self.isEnabled():
+            self._animate("anim_scale", 0.95, 120)
+        self.update(); super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._animate("anim_scale", 1.0, 220, QEasingCurve.OutBack)
+        self.update(); super().mouseReleaseEvent(event)
 
     def paintEvent(self, event):
         p = theme.current()
@@ -453,6 +611,20 @@ class NavButton(QPushButton):
         painter.setRenderHint(QPainter.Antialiasing)
         rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
         hover = self.underMouse()
+
+        if self._glow > 0.01 and self.isEnabled():
+            painter.setPen(Qt.NoPen)
+            for i in range(7, 0, -1):
+                alpha = int((2 + 3 * (7 - i)) * self._glow)
+                painter.setBrush(QColor(244, 43, 145, alpha))
+                painter.drawRoundedRect(rect.adjusted(-i, -i, i, i), 14 + i, 14 + i)
+
+        if abs(self._scale - 1.0) > 0.001:
+            cx, cy = self.width() / 2.0, self.height() / 2.0
+            painter.translate(cx, cy)
+            painter.scale(self._scale, self._scale)
+            painter.translate(-cx, -cy)
+
         if self.isChecked():
             grad = QLinearGradient(0, 0, 0, self.height())
             grad.setColorAt(0.0, QColor("#FE64BC"))
@@ -474,6 +646,19 @@ class NavButton(QPushButton):
         painter.setPen(QPen(color))
         painter.drawText(QRect(0, 46, self.width(), 22),
                          int(Qt.AlignHCenter | Qt.AlignTop), self.text())
+
+        if -0.19 < self._shine < 1.19 and self.isEnabled():
+            path = QPainterPath()
+            path.addRoundedRect(rect, 14, 14)
+            painter.setClipPath(path)
+            band = rect.width() * 0.4
+            pos = (self._shine + 0.2) / 1.4
+            x0 = rect.left() - band + (rect.width() + band * 2) * pos
+            grad = QLinearGradient(x0, rect.top(), x0 + band * 0.55, rect.bottom())
+            grad.setColorAt(0.0, QColor(255, 255, 255, 0))
+            grad.setColorAt(0.5, QColor(255, 255, 255, 50))
+            grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+            painter.fillRect(rect, grad)
 
 
 class NumBadge(QLabel):
