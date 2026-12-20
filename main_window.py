@@ -12,7 +12,8 @@ import os
 from PySide6.QtCore import QEvent, QRectF, Qt, Signal
 from PySide6.QtGui import (QColor, QPainter, QPainterPath, QPen,
                            QPixmap)
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel,
+                               QMainWindow, QMenu,
                                QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 import core
@@ -43,8 +44,8 @@ class ShadowFrame(QFrame):
         painter.setPen(Qt.NoPen)
         for i in range(12, 0, -1):
             painter.setBrush(QColor(0, 0, 0, 9))
-            painter.drawRoundedRect(
-                self.rect().adjusted(16 - i, 14 - i, -(16 - i), -(16 - i)), 10, 10)
+            painter.drawRect(
+                self.rect().adjusted(16 - i, 14 - i, -(16 - i), -(16 - i)))
 
 
 class RootFrame(QFrame):
@@ -61,7 +62,7 @@ class RootFrame(QFrame):
         rect = self.rect().adjusted(1, 1, -1, -1)
         painter.setBrush(QColor(p["bg"]))
         painter.setPen(QPen(QColor(p["border_soft"]), 1))
-        painter.drawRoundedRect(rect, 8, 8)
+        painter.drawRect(rect)
 
 
 class TitleBar(QFrame):
@@ -136,11 +137,7 @@ class TitleBar(QFrame):
         if not self._waves.isNull():
             painter = QPainter(self)
             painter.setRenderHint(QPainter.Antialiasing)
-            path = QPainterPath()
-            path.setFillRule(Qt.WindingFill)
-            path.addRoundedRect(QRectF(self.rect()), 8, 8)
-            path.addRect(QRectF(0, 8, self.width(), self.height() - 8))
-            painter.setClipPath(path)
+            painter.setClipRect(self.rect())
             painter.setOpacity(0.85)
             painter.drawPixmap(self.rect(), self._waves)
 
@@ -231,6 +228,7 @@ class MainWindow(QMainWindow):
         shadow = ShadowFrame()
         outer = QVBoxLayout(shadow)
         outer.setContentsMargins(16, 14, 16, 16)
+        self._outer = outer
         root = RootFrame()
         outer.addWidget(root)
         layout = QVBoxLayout(root)
@@ -332,6 +330,13 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.WindowStateChange:
             self.title_bar.update_max_icon()
+            if self.isMaximized():
+                self._outer.setContentsMargins(0, 0, 0, 0)
+                screen = self.screen() or QApplication.primaryScreen()
+                if screen:
+                    self.setGeometry(screen.availableGeometry())
+            else:
+                self._outer.setContentsMargins(16, 14, 16, 16)
 
     def showEvent(self, event):
         super().showEvent(event)

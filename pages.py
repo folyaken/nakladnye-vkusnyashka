@@ -220,9 +220,23 @@ class OrderRow(QWidget):
 
         self.qty = QLineEdit("1")
         self.qty.setAlignment(Qt.AlignCenter)
-        self.qty.setFixedWidth(110)
+        self.qty.setFixedWidth(72)
         style_field(self.qty)
-        layout.addWidget(self.qty)
+        self.qty_minus = widgets.ActionButton("−", kind="ghost")
+        self.qty_minus.setFixedSize(32, 36)
+        self.qty_minus.setToolTip("Уменьшить количество")
+        self.qty_plus = widgets.ActionButton("+", kind="ghost")
+        self.qty_plus.setFixedSize(32, 36)
+        self.qty_plus.setToolTip("Увеличить количество")
+        self.qty_minus.clicked.connect(lambda: self._bump_qty(-1))
+        self.qty_plus.clicked.connect(lambda: self._bump_qty(1))
+        qty_box = QHBoxLayout()
+        qty_box.setContentsMargins(0, 0, 0, 0)
+        qty_box.setSpacing(6)
+        qty_box.addWidget(self.qty_minus)
+        qty_box.addWidget(self.qty)
+        qty_box.addWidget(self.qty_plus)
+        layout.addLayout(qty_box)
 
         self.weight = QLabel("—")
         self.weight.setFixedWidth(110)
@@ -278,6 +292,13 @@ class OrderRow(QWidget):
         return core.resolve_product(self.products, self.product_text())
 
     # --- пересчёт --------------------------------------------------------
+
+    def _bump_qty(self, delta: int) -> None:
+        value = core.parse_number(self.qty.text()) or 0
+        new = value + delta
+        if new < 1:
+            new = 1
+        self.qty.setText(str(int(new)) if float(new).is_integer() else str(new))
 
     def _on_change(self, *_args) -> None:
         self.recalculate()
@@ -687,6 +708,8 @@ class InvoicePage(QWidget):
             self.buyer.lineEdit().setCursorPosition(0)
         completer = QCompleter(values, self.buyer)
         completer.setCaseSensitivity(Qt.CaseInsensitive)
+        completer.setCompletionMode(QCompleter.PopupCompletion)
+        completer.setFilterMode(Qt.MatchContains)   # «маф» → все совпадения
         completer.popup().setObjectName("suggestions")
         self.buyer.setCompleter(completer)
 

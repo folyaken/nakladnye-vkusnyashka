@@ -13,9 +13,10 @@ import os
 from typing import Dict, Optional, Tuple
 
 from PySide6.QtCore import QObject, QRect, QRectF, QSize, Qt, QEvent
-from PySide6.QtGui import (QBrush, QColor, QFont, QImage, QLinearGradient,
-                           QPainter, QPen, QPixmap)
-from PySide6.QtWidgets import (QComboBox, QFrame, QGraphicsDropShadowEffect,
+from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QImage,
+                           QLinearGradient, QPainter, QPen, QPixmap)
+from PySide6.QtWidgets import (QComboBox, QCompleter, QFrame,
+                               QGraphicsDropShadowEffect,
                                QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
@@ -239,6 +240,13 @@ class ActionButton(QPushButton):
         self._pix = tinted_icon(icon, self._icon_color, self._glyph) if icon else QPixmap()
         self.update()
 
+    def sizeHint(self):
+        base = super().sizeHint()
+        width = base.width()
+        if not self._pix.isNull():
+            width += self._pix.width() + 8
+        return QSize(width, max(base.height(), 40))
+
     def enterEvent(self, event):
         self.update(); super().enterEvent(event)
 
@@ -297,13 +305,24 @@ class ActionButton(QPushButton):
         # --- иконка + текст одной группой по центру ---
         has_pix = not self._pix.isNull()
         text = self.text()
-        fm = self.fontMetrics()
+        font = QFont(self.font()); font.setBold(True)
+        fm = QFontMetrics(font)
         gap = 8 if (has_pix and text) else 0
-        max_text_w = max(40, self.width() - (self._glyph + gap if has_pix else 0) - 28)
-        text_rect = fm.boundingRect(QRect(0, 0, max_text_w, 1000),
-                                    int(Qt.AlignCenter) | int(Qt.TextDontClip), text)
-        text_w = min(text_rect.width(), max_text_w) + 2 if text else 0
-        text_h = text_rect.height() if text else 0
+        max_text_w = max(40, self.width() - (self._glyph + gap if has_pix else 0) - 12)
+        lines: list = []
+        for paragraph in text.split("\n"):
+            cur = ""
+            for word in paragraph.split():
+                trial = (cur + " " + word).strip()
+                if cur and fm.horizontalAdvance(trial) > max_text_w:
+                    lines.append(cur)
+                    cur = word
+                else:
+                    cur = trial
+            lines.append(cur)
+        text_w = max((fm.horizontalAdvance(line) for line in lines), default=0) + 4 if text else 0
+        line_h = fm.height()
+        text_h = line_h * len(lines) if text else 0
         group_w = (self._pix.width() if has_pix else 0) + gap + text_w
         x = (self.width() - group_w) / 2
 
@@ -319,10 +338,12 @@ class ActionButton(QPushButton):
             else:
                 color = QColor(p["text"])
             painter.setPen(QPen(color))
-            font = QFont(self.font()); font.setBold(True); painter.setFont(font)
-            painter.drawText(QRect(int(x), int((self.height() - text_h) / 2),
-                                   int(text_w), int(text_h)),
-                             int(Qt.AlignCenter), text)
+            painter.setFont(font)
+            y0 = (self.height() - text_h) / 2
+            for i, line in enumerate(lines):
+                painter.drawText(QRect(int(x), int(y0 + i * line_h),
+                                       int(text_w), int(line_h)),
+                                 int(Qt.AlignCenter), line)
 
 
 def ghost_button(text: str, icon: Optional[str] = None,
@@ -371,6 +392,12 @@ class FieldComboBox(QComboBox):
         self.setInsertPolicy(QComboBox.NoInsert)
         style_field(self)
         self.setMinimumWidth(160)
+        completer = QCompleter(self)
+        completer.setCompletionMode(QCompleter.PopupCompletion)
+        completer.setCaseSensitivity(Qt.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchContains)   # «маф» → все совпадения
+        completer.popup().setObjectName("suggestions")
+        self.setCompleter(completer)
 
     def paintEvent(self, event):
         super().paintEvent(event)
