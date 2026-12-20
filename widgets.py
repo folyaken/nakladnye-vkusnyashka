@@ -12,14 +12,15 @@ from __future__ import annotations
 import os
 from typing import Dict, Optional, Tuple
 
-from PySide6.QtCore import QObject, QRectF, QSize, Qt, QEvent
-from PySide6.QtGui import (QBrush, QColor, QImage, QLinearGradient,
+from PySide6.QtCore import QObject, QRect, QRectF, QSize, Qt, QEvent
+from PySide6.QtGui import (QBrush, QColor, QFont, QImage, QLinearGradient,
                            QPainter, QPen, QPixmap)
 from PySide6.QtWidgets import (QComboBox, QFrame, QGraphicsDropShadowEffect,
                                QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
 import core
+import theme
 
 # фиксированные цвета иконок (не зависят от темы)
 ICON_ACCENT = "#F42B8F"
@@ -55,6 +56,9 @@ def tinted_icon(name: str, color: str, size: int) -> QPixmap:
 
 
 def set_button_icon(button: QPushButton, name: str, color: str, size: int = 18) -> None:
+    if isinstance(button, ActionButton):
+        button.set_icon(name, color, size)
+        return
     button.setIcon(tinted_icon(name, color, size))
     button.setIconSize(QSize(size, size))
 
@@ -209,41 +213,140 @@ class StatCard(QFrame):
 
 # ----------------------------------------------------------------- кнопки
 
+class ActionButton(QPushButton):
+    """Кнопка: фон + иконка + текст одной группой строго по центру.
+
+    Qt сам по умолчанию центрирует текст в остатке после иконки — поэтому
+    значки «плывут». Здесь группа рисуется вручную и всегда симметрична.
+    """
+
+    def __init__(self, text: str = "", icon: str = "", kind: str = "ghost",
+                 icon_color: str = ICON_WHITE, glyph: int = 18, parent=None):
+        super().__init__(text, parent)
+        self._kind = kind
+        self._icon_color = icon_color
+        self._glyph = glyph
+        self._pix = tinted_icon(icon, icon_color, glyph) if icon else QPixmap()
+        self.setCursor(Qt.PointingHandCursor)
+        self.setAttribute(Qt.WA_Hover, True)
+
+    def set_icon(self, icon: str, color: Optional[str] = None,
+                 glyph: Optional[int] = None) -> None:
+        if color is not None:
+            self._icon_color = color
+        if glyph is not None:
+            self._glyph = glyph
+        self._pix = tinted_icon(icon, self._icon_color, self._glyph) if icon else QPixmap()
+        self.update()
+
+    def enterEvent(self, event):
+        self.update(); super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.update(); super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        self.update(); super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self.update(); super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event):
+        p = theme.current()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        if not self.isEnabled():
+            painter.setOpacity(0.45)
+
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        hover = self.underMouse()
+        down = self.isDown()
+        radius = rect.height() / 2 if self._kind in (
+            "pill", "primary", "ghost", "round", "close") else 10
+
+        if self._kind == "ghost":
+            painter.setBrush(QColor(p["hover"] if hover else p["panel"]))
+            painter.setPen(QPen(QColor(p["border"]), 1))
+        elif self._kind == "primary":
+            grad = QLinearGradient(0, 0, 0, self.height())
+            top = QColor(p["accent_hi"] if hover else "#FE64BC")
+            bottom = QColor(p["accent"])
+            if down:
+                top, bottom = bottom, top
+            grad.setColorAt(0.0, top); grad.setColorAt(1.0, bottom)
+            painter.setBrush(QBrush(grad)); painter.setPen(Qt.NoPen)
+        elif self._kind == "pill":
+            grad = QLinearGradient(0, 0, 0, self.height())
+            grad.setColorAt(0.0, QColor("#FE64BC" if hover else p["accent_hi"]))
+            grad.setColorAt(1.0, QColor(p["accent"]))
+            painter.setBrush(QBrush(grad)); painter.setPen(Qt.NoPen)
+        elif self._kind == "round":
+            grad = QLinearGradient(0, 0, 0, self.height())
+            grad.setColorAt(0.0, QColor("#FE64BC")); grad.setColorAt(1.0, QColor(p["accent"]))
+            painter.setBrush(QBrush(grad))
+            painter.setPen(QPen(QColor(255, 255, 255, 60), 1))
+            radius = rect.height() / 2
+        elif self._kind == "close":
+            painter.setBrush(QColor(p["red"] if hover else Qt.transparent))
+            painter.setPen(Qt.NoPen)
+        else:  # icon / maximize и пр.
+            painter.setBrush(QColor(p["glass"] if hover else Qt.transparent))
+            painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(rect, radius, radius)
+
+        # --- иконка + текст одной группой по центру ---
+        has_pix = not self._pix.isNull()
+        text = self.text()
+        fm = self.fontMetrics()
+        gap = 8 if (has_pix and text) else 0
+        max_text_w = max(40, self.width() - (self._glyph + gap if has_pix else 0) - 28)
+        text_rect = fm.boundingRect(QRect(0, 0, max_text_w, 1000),
+                                    int(Qt.AlignCenter) | int(Qt.TextDontClip), text)
+        text_w = min(text_rect.width(), max_text_w) + 2 if text else 0
+        text_h = text_rect.height() if text else 0
+        group_w = (self._pix.width() if has_pix else 0) + gap + text_w
+        x = (self.width() - group_w) / 2
+
+        if has_pix:
+            painter.drawPixmap(int(x), int((self.height() - self._pix.height()) / 2), self._pix)
+            x += self._pix.width() + gap
+
+        if text:
+            if self._kind in ("pill", "primary", "round"):
+                color = QColor("#FFFFFF")
+            elif self._kind in ("icon", "close"):
+                color = QColor(self._icon_color)
+            else:
+                color = QColor(p["text"])
+            painter.setPen(QPen(color))
+            font = QFont(self.font()); font.setBold(True); painter.setFont(font)
+            painter.drawText(QRect(int(x), int((self.height() - text_h) / 2),
+                                   int(text_w), int(text_h)),
+                             int(Qt.AlignCenter), text)
+
+
 def ghost_button(text: str, icon: Optional[str] = None,
-                 icon_color: str = ICON_ACCENT, parent=None) -> QPushButton:
-    button = QPushButton(text, parent)
-    button.setProperty("kind", "ghost")
-    button.setCursor(Qt.PointingHandCursor)
-    if icon:
-        set_button_icon(button, icon, icon_color, 18)
-    return button
+                 icon_color: str = ICON_ACCENT, parent=None) -> ActionButton:
+    return ActionButton(text, icon or "", kind="ghost",
+                        icon_color=icon_color, parent=parent)
 
 
-def pill_button(text: str, icon: Optional[str] = None, parent=None) -> QPushButton:
-    button = QPushButton(text, parent)
-    button.setProperty("kind", "pill")
-    button.setCursor(Qt.PointingHandCursor)
-    if icon:
-        set_button_icon(button, icon, ICON_WHITE, 18)
-    return button
+def pill_button(text: str, icon: Optional[str] = None, parent=None) -> ActionButton:
+    return ActionButton(text, icon or "", kind="pill",
+                        icon_color=ICON_WHITE, parent=parent)
 
 
-def primary_button(text: str, icon: Optional[str] = "check", parent=None) -> QPushButton:
-    button = QPushButton(text, parent)
-    button.setProperty("kind", "primary")
-    button.setCursor(Qt.PointingHandCursor)
-    if icon:
-        set_button_icon(button, icon, ICON_WHITE, 18)   # единый размер значков
+def primary_button(text: str, icon: Optional[str] = "check", parent=None) -> ActionButton:
+    button = ActionButton(text, icon or "", kind="primary",
+                          icon_color=ICON_WHITE, parent=parent)
     set_glow(button, "#F42B8F", 30, 130)   # glow — только у primary
     return button
 
 
 def icon_button(icon: str, color: str = ICON_MUTED, size: int = 18,
-                kind: str = "icon", tip: str = "", parent=None) -> QPushButton:
-    button = QPushButton(parent)
-    button.setProperty("kind", kind)
-    button.setCursor(Qt.PointingHandCursor)
-    set_button_icon(button, icon, color, size)
+                kind: str = "icon", tip: str = "", parent=None) -> ActionButton:
+    button = ActionButton("", icon, kind=kind, icon_color=color, glyph=size,
+                          parent=parent)
     button.setFixedSize(38, 32)
     if tip:
         button.setToolTip(tip)

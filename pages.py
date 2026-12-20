@@ -78,6 +78,7 @@ def _dialog_base(parent, title: str, text: str, glyph: str, kind: str):
         "#F5B942" if kind == "warning" else p["accent"])
     dialog = QDialog(parent)
     dialog.setWindowTitle(title)
+    dialog.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)   # без шапки Windows
     dialog.setModal(True)
     dialog.setMinimumWidth(430)
     dialog.setStyleSheet(
@@ -100,6 +101,9 @@ def _dialog_base(parent, title: str, text: str, glyph: str, kind: str):
     title_label.setStyleSheet(
         f"color: {p['text']}; font-size: 17px; font-weight: 700;")
     head.addWidget(title_label, 2)
+    close_btn = icon_button("cross", "#A98BA2", 16, kind="close", tip="Закрыть")
+    close_btn.clicked.connect(dialog.reject)
+    head.addWidget(close_btn)
     layout.addLayout(head)
 
     text_label = QLabel(text)
@@ -114,7 +118,10 @@ def show_message(parent, title: str, text: str, kind: str = "info") -> None:
     dialog, layout = _dialog_base(parent, title, text, glyph, kind)
     buttons = QHBoxLayout()
     buttons.addStretch(1)
-    ok = pill_button("OK")
+    ok = widgets.ActionButton("", icon="check", kind="round",
+                              icon_color="#FFFFFF", glyph=22)
+    ok.setFixedSize(54, 54)
+    ok.setToolTip("OK")
     ok.setDefault(True)
     ok.clicked.connect(dialog.accept)
     buttons.addWidget(ok)

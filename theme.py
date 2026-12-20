@@ -371,6 +371,7 @@ QFrame#totalsCard QLabel#statValue {{ font-size: 17px; }}
 QComboBox QLineEdit {{ background: transparent; border: none; padding: 0 2px; }}
 
 /* заголовок окна (цвет зависит от темы) */
+#titleBar {{ border-radius: 8px 8px 0px 0px; }}
 #titleLabel {{ font-size: 19px; font-weight: 700; color: {p["text"]}; }}
 #subtitleLabel {{ font-size: 12px; color: {p["muted"]}; }}
 """

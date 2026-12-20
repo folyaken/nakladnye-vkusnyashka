@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QEvent, QRectF, Qt, Signal
+from PySide6.QtGui import (QColor, QPainter, QPainterPath, QPen,
+                           QPixmap)
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -31,6 +32,36 @@ def window_icon():
             if os.path.exists(path):
                 return QIcon(path)
     return QIcon()
+
+
+class ShadowFrame(QFrame):
+    """Обёртка окна: мягкая тень под рамкой (окно безрамочное)."""
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        for i in range(12, 0, -1):
+            painter.setBrush(QColor(0, 0, 0, 9))
+            painter.drawRoundedRect(
+                self.rect().adjusted(16 - i, 14 - i, -(16 - i), -(16 - i)), 10, 10)
+
+
+class RootFrame(QFrame):
+    """Содержимое окна: фон, рамка, скругление."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("root")
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        p = theme.current()
+        rect = self.rect().adjusted(1, 1, -1, -1)
+        painter.setBrush(QColor(p["bg"]))
+        painter.setPen(QPen(QColor(p["border_soft"]), 1))
+        painter.drawRoundedRect(rect, 8, 8)
 
 
 class TitleBar(QFrame):
@@ -103,8 +134,13 @@ class TitleBar(QFrame):
     def paintEvent(self, event):
         super().paintEvent(event)
         if not self._waves.isNull():
-            from PySide6.QtGui import QPainter
             painter = QPainter(self)
+            painter.setRenderHint(QPainter.Antialiasing)
+            path = QPainterPath()
+            path.setFillRule(Qt.WindingFill)
+            path.addRoundedRect(QRectF(self.rect()), 8, 8)
+            path.addRect(QRectF(0, 8, self.width(), self.height() - 8))
+            painter.setClipPath(path)
             painter.setOpacity(0.85)
             painter.drawPixmap(self.rect(), self._waves)
 
@@ -124,6 +160,15 @@ class TitleBar(QFrame):
             window.showNormal()
         else:
             window.showMaximized()
+        self.update_max_icon()
+
+    def update_max_icon(self) -> None:
+        """Иконка «развернуть» ↔ «два квадратика» (вернуть в окно)."""
+        maximized = self.window().isMaximized()
+        set_button_icon(self.max_btn,
+                        "restore" if maximized else "maximize",
+                        widgets.ICON_MUTED, 16)
+        self.max_btn.setToolTip("Вернуть в окно" if maximized else "Развернуть")
 
     # перетаскивание frameless-окна за шапку
     def mousePressEvent(self, event):
@@ -180,10 +225,14 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(core.APP_TITLE)
         self.setWindowFlags(Qt.FramelessWindowHint)
         self.setWindowIcon(window_icon())
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.settings = core.load_settings()
 
-        root = QWidget()
-        root.setObjectName("root")
+        shadow = ShadowFrame()
+        outer = QVBoxLayout(shadow)
+        outer.setContentsMargins(16, 14, 16, 16)
+        root = RootFrame()
+        outer.addWidget(root)
         layout = QVBoxLayout(root)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -211,7 +260,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.title_bar)
         layout.addWidget(self.stack, 1)
         layout.addWidget(self.footer)
-        self.setCentralWidget(root)
+        self.setCentralWidget(shadow)
 
         for page in self._pages.values():
             page.navigate.connect(self.show_page)
@@ -221,8 +270,8 @@ class MainWindow(QMainWindow):
         self.title_bar.theme_selected.connect(self.apply_theme)
         self.settings_page.theme_selected.connect(self.apply_theme)
 
-        self.setMinimumSize(980, 640)
-        self.resize(1180, 760)
+        self.setMinimumSize(1150, 700)
+        self.resize(1450, 910)
         self.show_page("invoice")
         self.apply_theme(self.settings.get("theme", "dark"), save=False)
 
@@ -278,6 +327,11 @@ class MainWindow(QMainWindow):
         if screen is not None:
             frame.moveCenter(screen.availableGeometry().center())
             self.move(frame.topLeft())
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange:
+            self.title_bar.update_max_icon()
 
     def showEvent(self, event):
         super().showEvent(event)

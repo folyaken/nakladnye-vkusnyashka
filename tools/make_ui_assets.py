@@ -67,8 +67,7 @@ def make_header_waves():
         pts = wave_points(w, h, y0, amp, freq, phase)
         img = Image.alpha_composite(img, stroke_layer((w, h), [(pts, width, color, alpha)], 4))
     d = ImageDraw.Draw(img)
-    sparkles(d, [(320, 40, 10), (760, 26, 8), (1180, 60, 11), (1620, 34, 9),
-                 (1980, 70, 8), (520, 130, 7), (1420, 140, 8)])
+    # sparkles убраны по просьбе — «плюсики только мешают»
     img.save(OUT / "header_waves.png")
     print("  header_waves.png")
 
@@ -86,7 +85,7 @@ def make_panel_waves():
         pts = wave_points(w, h, y0, amp, freq, phase)
         img = Image.alpha_composite(img, stroke_layer((w, h), [(pts, width, color, alpha)], 60))
     d = ImageDraw.Draw(img)
-    sparkles(d, [(180, 220, 9), (2020, 180, 8), (1700, 320, 7)])
+    # sparkles убраны
     img.save(OUT / "panel_waves.png")
     print("  panel_waves.png")
 
