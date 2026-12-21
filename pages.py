@@ -677,6 +677,13 @@ class InvoicePage(QWidget):
     # --- каталог -------------------------------------------------------------
 
     def reload_catalog(self, initial: bool = False) -> None:
+        if initial and core.in_temp_folder():
+            show_message(self, "Программа запущена прямо из архива!",
+                         "Все данные (прайс, накладные, копии) сохраняются во "
+                         "временную папку Windows и ПРОПАДУТ.\n"
+                         "Распакуйте архив в постоянную папку (например, на "
+                         "рабочий стол) и запускайте Накладные.exe оттуда.",
+                         kind="error")
         path = core.external_path(core.PRODUCTS_FILE)
         if not os.path.exists(path):
             if core.restore_data_file(core.PRODUCTS_FILE):

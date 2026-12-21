@@ -74,6 +74,18 @@ def external_path(name: str) -> str:
     return os.path.join(app_folder(), name)
 
 
+def in_temp_folder() -> bool:
+    """True — программа запущена прямо из архива (из временной папки).
+
+    Тогда все данные сохраняются во временную папку Windows и пропадают."""
+    import tempfile
+    folder = os.path.realpath(app_folder())
+    bases = {tempfile.gettempdir(),
+             os.environ.get("TEMP", ""), os.environ.get("TMP", "")}
+    return any(base and folder.startswith(os.path.realpath(base))
+               for base in bases)
+
+
 # --------------------------------------------------------------------------
 # ФОРМАТИРОВАНИЕ ЧИСЕЛ
 # --------------------------------------------------------------------------

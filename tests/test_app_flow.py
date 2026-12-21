@@ -63,6 +63,7 @@ class AppFlow(unittest.TestCase):
             os.remove(settings_path)
         shutil.rmtree(core.history_folder(), ignore_errors=True)
         self.win = mw.MainWindow()
+        DIALOGS.clear()  # стартовое предупреждение про временную папку — не ошибка
         self.inv = self.win.invoice
 
     def tearDown(self):
