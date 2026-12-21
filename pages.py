@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCalendarWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 import core
+import print_form
 import theme
 import widgets
 from widgets import (Badge, ChipIcon, FieldComboBox, StatusDot, StatCard,
@@ -825,27 +826,23 @@ class InvoicePage(QWidget):
         self._refresh_buyers()
         self.refresh_stats()
 
-        if not core.open_in_browser(file_path):
-            show_message(self, "Накладная сохранена",
-                         f"Не получилось открыть браузер автоматически.\n\n"
-                         f"Файл лежит здесь:\n{file_path}\n\n"
-                         "Накладную можно также найти в разделе «История».",
-                         kind="warning")
+        # PDF-копия рядом с накладной + печать напрямую, без браузера
+        pdf_path = os.path.splitext(file_path)[0] + ".pdf"
+        print_form.save_pdf(pdf_path, number, date, buyer,
+                            lines, total, total_weight)
+        print_form.print_invoice(self, number, date, buyer,
+                                 lines, total, total_weight)
 
     def print_draft(self) -> None:
+        """Печать без сохранения — сразу диалог печати, без браузера."""
         order = self.collect_order()
         if order is None:
             return
         buyer, lines, total, total_weight = order
         date = datetime(self.invoice_date.year(), self.invoice_date.month(),
                         self.invoice_date.day())
-        html = core.build_invoice_html(self._next_number(), date, buyer,
-                                       lines, total, total_weight, auto_print=True)
-        import tempfile
-        path = os.path.join(tempfile.gettempdir(), "печать_накладная_черновик.html")
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(html)
-        core.open_in_browser(path)
+        print_form.print_invoice(self, self._next_number(), date, buyer,
+                                 lines, total, total_weight)
 
     def next_order(self) -> None:
         """Следующий заказ: очистить форму, дата — сегодня, курсор в «Покупатель».

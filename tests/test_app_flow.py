@@ -25,6 +25,7 @@ core.app_folder = lambda: TMP  # изоляция: не пишем в папку
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import pages  # noqa: E402
+import print_form  # noqa: E402
 import main_window as mw  # noqa: E402
 
 DIALOGS = []
@@ -34,6 +35,16 @@ pages.show_message = lambda parent, title, text, kind="info": DIALOGS.append(
 pages.ask_yes_no = lambda parent, title, text: True
 pages.ask_text = lambda parent, title, label, default="": "ИП Новый Н. Н."
 core.open_in_browser = lambda path: OPENED.append(path) or True
+
+PRINTED = []   # (номер, покупатель) — куда ушла прямая печать
+PDFS = []      # пути PDF-копий
+
+print_form.print_invoice = (
+    lambda parent, number, date, buyer, lines, total, total_weight:
+    PRINTED.append((number, buyer)) or True)
+print_form.save_pdf = (
+    lambda path, number, date, buyer, lines, total, total_weight:
+    PDFS.append(path) or True)
 
 
 def qt_app() -> QApplication:
@@ -45,6 +56,8 @@ class AppFlow(unittest.TestCase):
         qt_app()
         DIALOGS.clear()
         OPENED.clear()
+        PRINTED.clear()
+        PDFS.clear()
         settings_path = os.path.join(core.app_folder(), core.SETTINGS_FILE)
         if os.path.exists(settings_path):
             os.remove(settings_path)
@@ -150,7 +163,8 @@ class AppFlow(unittest.TestCase):
         self.assertEqual(self.win.settings.get('last_number'), 1, 'номер списан')
         self.assertIn('Магазин У дома', self.win.settings.get('buyers', []),
                       'покупатель в подсказках')
-        self.assertTrue(OPENED, 'браузер вызывался')
+        self.assertTrue(PRINTED, 'печать вызывалась')
+        self.assertTrue(PDFS and PDFS[-1].endswith('.pdf'), 'PDF-копия сохранена')
 
         self.inv.add_row(product='Слойка яблочная', qty='1')
         self.inv.create_invoice()
@@ -180,19 +194,15 @@ class AppFlow(unittest.TestCase):
         self.assertEqual(row.quantity(), None)
 
     def test_10_print_draft(self):
-        """«Печать накладной»: черновик с автопечатью, без записи в историю."""
+        """«Печать накладной»: сразу диалог печати, без браузера и без истории."""
         self.inv.buyer.setCurrentText('Магазин У дома')
         self.inv.add_row(product='Сырники', qty='2')
         self.inv.print_draft()
         self.assertEqual(len(core.load_history()), 0, 'черновик не в истории')
-        self.assertTrue(len(OPENED) >= 1, 'браузер открыт')
-        draft = OPENED[-1]
-        self.assertTrue(os.path.exists(draft), 'файл черновика есть')
-        with open(draft, encoding='utf-8') as handle:
-            html = handle.read()
-        self.assertIn('window.print()', html, 'автопечать')
-        self.assertIn('cutline', html, 'линия отреза на месте')
-        self.assertIn('Магазин У дома', html, 'покупатель в шапке')
+        self.assertEqual(len(OPENED), 0, 'браузер не открывался')
+        self.assertEqual(PRINTED, [(self.inv._next_number(), 'Магазин У дома')],
+                         'печать напрямую, с покупателем')
+        self.assertEqual(len(PDFS), 0, 'PDF — только при сохранении')
 
     def test_11_clear_order(self):
         """Очистка заказа: строки и покупатель сброшены."""

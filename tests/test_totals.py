@@ -29,6 +29,7 @@ from openpyxl import Workbook  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import pages  # noqa: E402
+import print_form  # noqa: E402
 import main_window as mw  # noqa: E402
 
 DIALOGS = []
@@ -37,6 +38,9 @@ pages.show_message = lambda parent, title, text, kind="info": DIALOGS.append(
     (title, text, kind))
 pages.ask_yes_no = lambda parent, title, text: True
 core.open_in_browser = lambda path: OPENED.append(path) or True
+PRINTED = []
+print_form.print_invoice = lambda *a, **k: PRINTED.append(a) or True   # без диалога
+print_form.save_pdf = lambda *a, **k: True
 
 # каталог из «тестового заказа» на скриншоте:
 # (наименование, вес коробки кг, цена за 1 кг, цена коробки)
@@ -178,13 +182,13 @@ class TotalsRegression(unittest.TestCase):
         self.assertIn("4\u00a0165,00", html, 'сумма в HTML накладной')
         self.assertIn("13 кг", html, 'вес в HTML накладной')
 
-        # печать (черновик): те же значения попадают в файл печати
+        # печать (черновик): те же значения уходят в печать напрямую
         self.inv.print_draft()
-        self.assertEqual(len(OPENED), 1, 'черновик отправлен на печать')
-        with open(OPENED[-1], encoding="utf-8") as handle:
-            draft = handle.read()
-        self.assertIn("4\u00a0165,00", draft, 'сумма в печатной форме')
-        self.assertIn("13 кг", draft, 'вес в печатной форме')
+        self.assertEqual(len(PRINTED), 1, 'черновик отправлен на печать')
+        _p, _num, _date, p_buyer, p_lines, p_total, p_weight = PRINTED[-1]
+        self.assertEqual(p_buyer, buyer, 'покупатель в печатной форме')
+        self.assertEqual(float(p_total), 4165.0, 'сумма в печатной форме')
+        self.assertEqual(float(p_weight), 13.0, 'вес в печатной форме')
 
         # создание накладной: запись истории содержит те же итоги
         self.inv.create_invoice()
