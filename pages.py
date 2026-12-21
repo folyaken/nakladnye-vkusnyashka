@@ -177,6 +177,12 @@ class SearchField(QLineEdit):
         if not icon.isNull():
             painter.drawPixmap(14, (self.height() - 16) // 2, icon)
 
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        # клик по поиску — сразу выпадающий список товаров
+        if self.completer() is not None:
+            self.completer().complete()
+
 
 # ------------------------------------------------------------- строка заказа
 

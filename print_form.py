@@ -74,7 +74,12 @@ class _Canvas:
 
     def rect(self, x, y, w, h, fill=None, pen=True):
         self.p.setBrush(fill if fill is not None else Qt.NoBrush)
-        self.p.setPen(QPen(BLACK) if pen else Qt.NoPen)
+        if pen:
+            qpen = QPen(BLACK)
+            qpen.setWidthF(self.u(0.22))   # рамки таблицы — видимые, не волосок
+            self.p.setPen(qpen)
+        else:
+            self.p.setPen(Qt.NoPen)
         self.p.drawRect(int(self.u(x)), int(self.u(y)),
                         int(self.u(w)), int(self.u(h)))
 
@@ -88,9 +93,9 @@ class _Canvas:
 def _goods_columns(has_weight: bool):
     """Ширины колонок таблицы и заголовки (мм)."""
     if has_weight:
-        headers = ("№", "Товар", "Кол-во кг", "Кол-во коробок",
+        headers = ("№", "Товар", "Кол-во коробок", "Кол-во кг",
                    "Цена за 1 кг", "Сумма, руб.")
-        widths = (8.0, 74.0, 22.0, 30.0, 24.0, 24.0)
+        widths = (8.0, 74.0, 30.0, 22.0, 24.0, 24.0)
     else:
         headers = ("№", "Товар", "Кол-во коробок",
                    "Цена за коробку, руб.", "Сумма, руб.")
@@ -105,8 +110,8 @@ def _line_cells(index, line, has_weight):
         kg = line.get("weight") or 0
         price_kg = (core.format_money(round(line["sum"] / kg, 2), nbsp=True)
                     if kg > 0 else "—")
-        cells.append(core.format_weight(line.get("weight"), suffix=True))
         cells.append(core.format_qty(line["qty"]))
+        cells.append(core.format_weight(line.get("weight"), suffix=True))
         cells.append(price_kg)
     else:
         cells.append(core.format_qty(line["qty"]))
@@ -123,6 +128,11 @@ def draw_invoice(painter, m: float, number: int, date: datetime, buyer: str,
     m — пикселей на миллиметр (для точных физических размеров).
     """
     c = _Canvas(painter, m)
+    # строки — строго по порядку прайс-листа, независимо от порядка ввода
+    rank = {p.name: i for i, p in enumerate(
+        core.load_products(core.external_path(core.PRODUCTS_FILE)))}
+    lines = [l for _, l in sorted(
+        enumerate(lines), key=lambda t: (rank.get(t[1]["name"], 10 ** 6), t[0]))]
     has_weight = total_weight is not None
     dense = len(lines) > 11
     headers, col_w = _goods_columns(has_weight)
@@ -171,7 +181,7 @@ def draw_invoice(painter, m: float, number: int, date: datetime, buyer: str,
         c.text(0, cy, key_w, line_h, key, key_font)
         c.text(key_w, cy, inner_w - key_w, line_h, str(value), val_font)
         pen = QPen(BLACK)
-        pen.setWidthF(0.25)
+        pen.setWidthF(c.u(0.2))
         c.line(key_w, cy + line_h - 1.2,
                inner_w, cy + line_h - 1.2, pen)
         cy += line_h
@@ -249,7 +259,7 @@ def draw_invoice(painter, m: float, number: int, date: datetime, buyer: str,
     # --- линия отреза ---------------------------------------------------
     pen = QPen(GREY)
     pen.setStyle(Qt.DashLine)
-    pen.setWidthF(0.3)
+    pen.setWidthF(c.u(0.3))
     c.line(0, CUTLINE_Y, FORM_W, CUTLINE_Y, pen)
     c.text(0, CUTLINE_Y + 1.0, FORM_W, 3.5, "линия отреза",
            c.font(7.5, family=SANS), Qt.AlignRight, GREY)

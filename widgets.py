@@ -247,14 +247,19 @@ class StatCard(QFrame):
         self._fit_value()
 
     def _fit_value(self) -> None:
-        """Если число не влезает в рамку — плавно уменьшаем шрифт."""
+        """Если число не влезает — слегка уменьшаем шрифт (но не ниже пола).
+
+        Ширина считается от карточки, а не от метки: метка отстаёт от смены
+        текста и раньше «съедала» размер цифр (жалоба пользователя)."""
         text = self.value.text()
-        available = self.value.width()
+        available = self.width() - self.chip.width() - 36 - 14
         if available <= 0:
             return  # ещё не разложено — подгонит resizeEvent
-        base = 17.0 if self.objectName() == "totalsCard" else 21.0
+        totals = self.objectName() == "totalsCard"
+        base = 17.0 if totals else 21.0
+        floor = 15.0 if totals else 18.0
         size = base
-        while size > 11.0:
+        while size > floor:
             font = QFont(self.value.font())
             font.setPixelSize(int(round(size)))
             if QFontMetrics(font).horizontalAdvance(text) <= available - 2:
@@ -620,6 +625,16 @@ class FieldComboBox(QComboBox):
         if not icon.isNull():
             painter.drawPixmap(self.width() - 26, (self.height() - 14) // 2, icon)
 
+    def wheelEvent(self, event):
+        # колесо НЕ меняет товар/покупателя — иначе случайная прокрутка портит строки
+        event.ignore()
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        # клик по полю — сразу выпадающий список (а не только по стрелке)
+        if self.count() > 0 and not self.view().isVisible():
+            self.showPopup()
+
 class EdgeToggle(QPushButton):
     """Кнопка-шеврон на краю бокового меню: свернуть/развернуть (как в NEXUS).
 
@@ -851,7 +866,11 @@ class NavButton(QPushButton):
             painter.drawRoundedRect(rect, 14, 14)
             painter.setPen(QPen(QColor(p["accent"]).lighter(128), 1))
             painter.drawRoundedRect(rect, 14, 14)
-            pix, color = self._pix_grad, QColor(p["white"])
+            halo = QColor(p["accent"]); halo.setAlpha(95)
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(halo, 2.2))
+            painter.drawRoundedRect(rect.adjusted(-1.4, -1.4, 1.4, 1.4), 15, 15)
+            pix, color = self._pix_on, QColor(p["white"])
         else:
             painter.setBrush(_hover_bg(QColor(p["card"])) if hover
                              else QColor(p["card"]))
