@@ -41,7 +41,7 @@ ICONS_MAP = {
     "minus": "minus",
     "check": "check",
     "cross": "x",
-    "arrow": "arrow-right",
+    "arrow": "arrow-left",       # кнопка «Назад» — стрелка влево
     "chevron": "chevron-down",
     "search": "search",
     "printer": "printer",

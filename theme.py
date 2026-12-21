@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-VERSION = "2.5.7"
+VERSION = "2.5.8"
 
 # ---------------------------------------------------------------- палитры
 
