@@ -679,6 +679,11 @@ class InvoicePage(QWidget):
     def reload_catalog(self, initial: bool = False) -> None:
         path = core.external_path(core.PRODUCTS_FILE)
         if not os.path.exists(path):
+            if core.restore_data_file(core.PRODUCTS_FILE):
+                show_message(self, "Прайс восстановлен",
+                             "Файл products.xlsx не был найден — программа "
+                             "восстановила его из резервной копии.", kind="info")
+        if not os.path.exists(path):
             try:
                 core.create_products_template(path)
                 if initial:
@@ -897,6 +902,8 @@ class QWidgetActionCompat:
 def buyer_values() -> List[str]:
     """Покупатели: справочник xlsx + добавленные в программе."""
     path = core.external_path(core.BUYERS_FILE)
+    if not os.path.exists(path):
+        core.restore_data_file(core.BUYERS_FILE)
     if not os.path.exists(path):
         try:
             core.create_buyers_template(path)

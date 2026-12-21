@@ -628,6 +628,25 @@ def make_backup() -> Optional[str]:
         return None
 
 
+def restore_data_file(name: str) -> bool:
+    """Восстанавливает один файл данных из самой свежей резервной копии.
+
+    True — восстановлено. Нужно, когда файл пропал из папки программы."""
+    backup = latest_backup()
+    if backup is None:
+        return False
+    try:
+        with ZipFile(backup) as archive:
+            if name not in archive.namelist():
+                return False
+            data = archive.read(name)
+        with open(external_path(name), "wb") as dst:
+            dst.write(data)
+        return True
+    except Exception:
+        return False
+
+
 def latest_backup() -> Optional[str]:
     """Путь к самой свежей резервной копии (или None)."""
     folder = backup_folder()
