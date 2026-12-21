@@ -32,6 +32,7 @@ SUPPLIER_NAME = 'ИП Калоян Лена Вараздатовна Ватца�
 
 PRODUCTS_FILE = "products.xlsx"        # справочник товаров (рядом с .exe)
 BUYERS_FILE = "buyers.xlsx"            # справочник покупателей (рядом с .exe)
+STARTER_DIR = "Начальные данные"       # фабричные справочники в архиве программы
 SETTINGS_FILE = "settings.json"        # номер накладной + добавленные покупатели
 INVOICES_DIR = "Накладные"             # куда складывать готовые накладные (история)
 
@@ -641,22 +642,29 @@ def make_backup() -> Optional[str]:
 
 
 def restore_data_file(name: str) -> bool:
-    """Восстанавливает один файл данных из самой свежей резервной копии.
+    """Восстанавливает один файл данных: сначала из свежей резервной копии,
+    а если её нет — из начальных данных (папка «Начальные данные»).
 
     True — восстановлено. Нужно, когда файл пропал из папки программы."""
     backup = latest_backup()
-    if backup is None:
-        return False
-    try:
-        with ZipFile(backup) as archive:
-            if name not in archive.namelist():
-                return False
-            data = archive.read(name)
-        with open(external_path(name), "wb") as dst:
-            dst.write(data)
-        return True
-    except Exception:
-        return False
+    if backup is not None:
+        try:
+            with ZipFile(backup) as archive:
+                if name in archive.namelist():
+                    with open(external_path(name), "wb") as dst:
+                        dst.write(archive.read(name))
+                    return True
+        except Exception:
+            pass  # копия повреждена — пробуем начальные данные
+    starter = os.path.join(app_folder(), STARTER_DIR, name)
+    if os.path.exists(starter):
+        try:
+            with open(starter, "rb") as src, open(external_path(name), "wb") as dst:
+                dst.write(src.read())
+            return True
+        except Exception:
+            return False
+    return False
 
 
 def latest_backup() -> Optional[str]:

@@ -689,7 +689,7 @@ class InvoicePage(QWidget):
             if core.restore_data_file(core.PRODUCTS_FILE):
                 show_message(self, "Прайс восстановлен",
                              "Файл products.xlsx не был найден — программа "
-                             "восстановила его из резервной копии.", kind="info")
+                             "восстановила его автоматически.", kind="info")
         if not os.path.exists(path):
             try:
                 core.create_products_template(path)

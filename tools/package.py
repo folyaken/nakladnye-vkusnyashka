@@ -18,8 +18,11 @@ STAGE = ROOT / "пакет"
 OUT_ZIP = ROOT / "Nakladnye.zip"
 
 EXE_NAMES = ("Накладные.exe", "Накладные")   # windows / linux (для проверки)
-REQUIRED = ("products.xlsx", "buyers.xlsx", "ПАМЯТКА.txt",
-            "ИНСТРУКЦИЯ.html", "logo.png")
+# справочники лежат в подпапке: распаковка нового архива поверх старой папки
+# НЕ затирает файлы пользователя (обновление безопасно)
+STARTER_DIR = "Начальные данные"
+DATA_FILES = ("products.xlsx", "buyers.xlsx")
+REQUIRED = DATA_FILES + ("ПАМЯТКА.txt", "ИНСТРУКЦИЯ.html", "logo.png")
 
 
 def build() -> int:
@@ -35,20 +38,28 @@ def build() -> int:
 
     for name in REQUIRED:
         src = ROOT / name
-        if src.exists():
-            shutil.copy2(src, STAGE / name)
-        else:
+        if not src.exists():
             print(f"ПРЕДУПРЕЖДЕНИЕ: не найден {name}", file=sys.stderr)
+            continue
+        if name in DATA_FILES:
+            target = STAGE / STARTER_DIR / name
+            target.parent.mkdir(exist_ok=True)
+            shutil.copy2(src, target)
+        else:
+            shutil.copy2(src, STAGE / name)
 
     if OUT_ZIP.exists():
         OUT_ZIP.unlink()
     with zipfile.ZipFile(OUT_ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(STAGE.iterdir()):
-            archive.write(path, arcname=path.name)
+        for path in sorted(STAGE.rglob("*")):
+            if path.is_file():
+                archive.write(path, arcname=path.relative_to(STAGE).as_posix())
 
     print(f"Пакет готов: {OUT_ZIP.name}")
-    for path in sorted(STAGE.iterdir()):
-        print(f"  {path.name} — {path.stat().st_size // 1024} КБ")
+    for path in sorted(STAGE.rglob("*")):
+        if path.is_file():
+            rel = path.relative_to(STAGE).as_posix()
+            print(f"  {rel} — {path.stat().st_size // 1024} КБ")
     return 0
 
 
@@ -65,8 +76,12 @@ def check() -> int:
     if not any(name.startswith("Накладные") for name in names):
         problems.append("в архиве нет программы Накладные.exe")
     for name in REQUIRED:
-        if name not in names:
-            problems.append(f"в архиве нет файла {name}")
+        expected = f"{STARTER_DIR}/{name}" if name in DATA_FILES else name
+        if expected not in names:
+            problems.append(f"в архиве нет файла {expected}")
+    for name in DATA_FILES:
+        if name in names:
+            problems.append(f"{name} лежит в корне архива — обновление затрёт данные")
 
     if problems:
         for problem in problems:

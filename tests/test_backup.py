@@ -87,5 +87,26 @@ app.auto_backup()
 check("второй раз за день — без новой копии",
       len(os.listdir(app.backup_folder())), count_before)
 
+print("== начальные данные (без резервных копий) ==")
+TMP2 = Path(tempfile.mkdtemp(prefix="nakladnye_test2_"))
+app.app_folder = lambda: str(TMP2)
+starter_dir = TMP2 / app.STARTER_DIR
+starter_dir.mkdir()
+app.create_products_template(str(starter_dir / "products.xlsx"))
+app.create_buyers_template(str(starter_dir / "buyers.xlsx"))
+check("прайс подставлен из начальных", app.restore_data_file("products.xlsx"), True)
+check("прайс на месте", os.path.exists(app.external_path("products.xlsx")), True)
+check("покупатели подставлены", app.restore_data_file("buyers.xlsx"), True)
+check("нет нигде -> False", app.restore_data_file("нет_такого.xlsx"), False)
+
+print("== свежая копия важнее начальных ==")
+with open(app.external_path("buyers.xlsx"), "wb") as handle:
+    handle.write(b"USERDATA")
+check("копия создана", app.make_backup() is not None, True)
+os.remove(app.external_path("buyers.xlsx"))
+check("файл восстановлен", app.restore_data_file("buyers.xlsx"), True)
+with open(app.external_path("buyers.xlsx"), "rb") as handle:
+    check("взято из копии, не из начальных", handle.read(), b"USERDATA")
+
 print("\nИТОГ:", "ok" if ok else "ЕСТЬ ОШИБКИ")
 sys.exit(0 if ok else 1)
