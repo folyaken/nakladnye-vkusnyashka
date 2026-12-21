@@ -10,8 +10,8 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QEvent, QRectF, Qt, Signal
-from PySide6.QtGui import (QColor, QPainter, QPainterPath, QPen,
-                           QPixmap)
+from PySide6.QtGui import (QColor, QIcon, QPainter, QPainterPath, QPen,
+                           QPixmap, QTransform)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame,
                                QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QPushButton, QStackedWidget, QVBoxLayout,
@@ -269,10 +269,21 @@ class MainWindow(QMainWindow):
 
         self.side_nav = QFrame()
         self.side_nav.setObjectName("sideNav")
-        self.side_nav.setFixedWidth(118)
         nav_layout = QVBoxLayout(self.side_nav)
         nav_layout.setContentsMargins(11, 14, 11, 14)
         nav_layout.setSpacing(6)
+
+        self.nav_toggle = QPushButton()
+        self.nav_toggle.setObjectName("navToggle")
+        self.nav_toggle.setFixedSize(34, 28)
+        self.nav_toggle.setCursor(Qt.PointingHandCursor)
+        self.nav_toggle.setStyleSheet(
+            "QPushButton { border: none; background: transparent;"
+            " border-radius: 8px; }"
+            "QPushButton:hover { background: rgba(255, 255, 255, 22); }")
+        self.nav_toggle.clicked.connect(self._toggle_nav)
+        nav_layout.addWidget(self.nav_toggle, 0, Qt.AlignHCenter)
+
         self._nav_buttons = {}
         self._nav_group = QButtonGroup(self)
         self._nav_group.setExclusive(True)
@@ -287,6 +298,7 @@ class MainWindow(QMainWindow):
             self._nav_buttons[key] = button
             nav_layout.addWidget(button)
         nav_layout.addStretch(1)
+        self._set_nav_collapsed(bool(self.settings.get("nav_collapsed", False)))
 
         body = QWidget()
         body_layout = QHBoxLayout(body)
@@ -312,6 +324,27 @@ class MainWindow(QMainWindow):
         self.apply_theme(self.settings.get("theme", "dark"), save=False)
 
     # --- навигация -------------------------------------------------------
+
+    def _toggle_nav(self) -> None:
+        self._set_nav_collapsed(not self._nav_collapsed, save=True)
+
+    def _set_nav_collapsed(self, collapsed: bool, save: bool = False) -> None:
+        """Боковое меню: 118px с подписями или 58px только значками."""
+        self._nav_collapsed = collapsed
+        self.side_nav.setFixedWidth(58 if collapsed else 118)
+        self.side_nav.layout().setContentsMargins(
+            *(1, 14, 1, 14) if collapsed else (11, 14, 11, 14))
+        for button in self._nav_buttons.values():
+            button.set_collapsed(collapsed)
+        pix = tinted_icon("collapse", widgets.ICON_MUTED, 16)
+        if collapsed:
+            pix = pix.transformed(QTransform().scale(-1, 1))
+        self.nav_toggle.setIcon(QIcon(pix))
+        self.nav_toggle.setToolTip("Развернуть меню" if collapsed
+                                   else "Свернуть меню")
+        if save:
+            self.settings["nav_collapsed"] = collapsed
+            core.save_settings(self.settings)
 
     def show_page(self, key: str) -> None:
         page = self._pages.get(key, self.invoice)

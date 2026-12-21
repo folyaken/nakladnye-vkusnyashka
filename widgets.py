@@ -604,6 +604,7 @@ class NavButton(QPushButton):
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedSize(96, 78)
+        self._collapsed = False
         self._pix_on = tinted_icon(icon, ICON_WHITE, 22)
         self._pix_off = tinted_icon(icon, ICON_MUTED, 22)
         self._scale = 1.0
@@ -677,6 +678,17 @@ class NavButton(QPushButton):
             self._anims["anim_snake"] = anim
         return anim
 
+    def set_collapsed(self, collapsed: bool) -> None:
+        """Свёрнутое меню: только значок, подпись — в подсказке при наведении."""
+        self._collapsed = collapsed
+        if collapsed:
+            self.setToolTip(self.text())
+            self.setFixedSize(56, 56)
+        else:
+            self.setToolTip("")
+            self.setFixedSize(96, 78)
+        self.update()
+
     def enterEvent(self, event):
         self._animate("anim_glow", 1.0, 250)
         self._snake_loop().start()
@@ -725,14 +737,18 @@ class NavButton(QPushButton):
             pix = self._pix_on if hover else self._pix_off
             color = QColor(p["white"] if hover else p["muted"])
         painter.drawRoundedRect(rect, 14, 14)
-        painter.drawPixmap(int((self.width() - pix.width()) / 2), 13, pix)
-        font = QFont(self.font())
-        font.setBold(True)
-        font.setPointSizeF(10.5)
-        painter.setFont(font)
-        painter.setPen(QPen(color))
-        painter.drawText(QRect(0, 46, self.width(), 22),
-                         int(Qt.AlignHCenter | Qt.AlignTop), self.text())
+        if self._collapsed:
+            painter.drawPixmap(int((self.width() - pix.width()) / 2),
+                               int((self.height() - pix.height()) / 2), pix)
+        else:
+            painter.drawPixmap(int((self.width() - pix.width()) / 2), 13, pix)
+            font = QFont(self.font())
+            font.setBold(True)
+            font.setPointSizeF(10.5)
+            painter.setFont(font)
+            painter.setPen(QPen(color))
+            painter.drawText(QRect(0, 46, self.width(), 22),
+                             int(Qt.AlignHCenter | Qt.AlignTop), self.text())
 
         if -0.19 < self._shine < 1.19 and self.isEnabled():
             path = QPainterPath()

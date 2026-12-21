@@ -42,6 +42,7 @@ ICONS_MAP = {
     "check": "check",
     "cross": "x",
     "arrow": "arrow-left",       # кнопка «Назад» — стрелка влево
+    "collapse": "chevrons-left",  # свернуть/развернуть боковое меню
     "chevron": "chevron-down",
     "search": "search",
     "printer": "printer",
