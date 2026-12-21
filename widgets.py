@@ -14,12 +14,13 @@ from typing import Dict, Optional, Tuple
 
 from PySide6.QtCore import (Property, QEasingCurve, QEvent,
                            QObject, QPropertyAnimation, QRect, QRectF,
-                           QSize, Qt)
+                           QSize, Qt, QTimer)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QImage,
                            QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QTransform)
 from PySide6.QtWidgets import (QComboBox, QCompleter, QFrame,
                                QGraphicsDropShadowEffect,
+                               QGraphicsOpacityEffect,
                                QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
@@ -803,15 +804,13 @@ class NavButton(QPushButton):
         self.update()
 
     def enterEvent(self, event):
+        # «змейка»-пунктир убран по решению пользователя;
+        # при наведении — мягкий розовый ореол (anim_glow)
         self._animate("anim_glow", 1.0, 250)
-        self._snake_loop().start()
-        # бегущий блик на кнопках меню убран по просьбе пользователя
         self.update(); super().enterEvent(event)
 
     def leaveEvent(self, event):
         self._animate("anim_glow", 0.0, 250)
-        if "anim_snake" in self._anims:
-            self._anims["anim_snake"].stop()
         self.update(); super().leaveEvent(event)
 
     def mousePressEvent(self, event):
@@ -836,18 +835,29 @@ class NavButton(QPushButton):
             painter.scale(self._scale, self._scale)
             painter.translate(-cx, -cy)
 
+        # три чётко различимых состояния:
+        # обычное — тёмная карточка; наведение — светлее + розовый ореол;
+        # выбранное — мягкая розовая заливка-градиент (не слишком яркая)
+        painter.setPen(Qt.NoPen)
         if self.isChecked():
-            # активный пункт: тёмная карточка + цветная (розовая) иконка
-            painter.setBrush(_hover_bg(QColor(p["card"])))
-            painter.setPen(QPen(QColor(p["accent"]).lighter(125), 1))
-            pix, color = self._pix_grad, QColor(p["accent_hi"])
+            painter.setBrush(QColor(p["card"]))
+            painter.drawRoundedRect(rect, 14, 14)
+            grad = QLinearGradient(0, rect.top(), 0, rect.bottom())
+            low = QColor(p["accent"]); low.setAlpha(38)
+            high = QColor(p["accent"]); high.setAlpha(105)
+            grad.setColorAt(0.0, low)
+            grad.setColorAt(1.0, high)
+            painter.setBrush(grad)
+            painter.drawRoundedRect(rect, 14, 14)
+            painter.setPen(QPen(QColor(p["accent"]).lighter(128), 1))
+            painter.drawRoundedRect(rect, 14, 14)
+            pix, color = self._pix_grad, QColor(p["white"])
         else:
-            painter.setBrush(_hover_bg(QColor(p["panel"])) if hover
-                             else Qt.transparent)
-            painter.setPen(Qt.NoPen)
+            painter.setBrush(_hover_bg(QColor(p["card"])) if hover
+                             else QColor(p["card"]))
+            painter.drawRoundedRect(rect, 14, 14)
             pix = self._pix_on if hover else self._pix_off
             color = QColor(p["white"] if hover else p["muted"])
-        painter.drawRoundedRect(rect, 14, 14)
         t = self._t
         icon_y = 13 * (1 - t) + (self.height() - pix.height()) / 2 * t
         painter.drawPixmap(int((self.width() - pix.width()) / 2),
@@ -878,20 +888,15 @@ class NavButton(QPushButton):
             painter.fillRect(rect, grad)
 
         if self._glow > 0.01 and self.isEnabled():
-            path = QPainterPath()
-            path.addRoundedRect(rect, 14, 14)
-            painter.setPen(Qt.NoPen)
-            steps = 18
-            head = self._snake % 1.0
-            for i in range(steps):
-                t = (head - i * 0.012) % 1.0
-                pt = path.pointAtPercent(t)
-                fade = 1.0 - i / steps
-                alpha = int(210 * fade * self._glow)
-                color = QColor(255, 255, 255, alpha) if i < 3 else QColor(254, 100, 188, alpha)
-                painter.setBrush(color)
-                r = 1.7 if i < 3 else 1.3
-                painter.drawEllipse(QRectF(pt.x() - r, pt.y() - r, r * 2, r * 2))
+            # мягкий розовый ореол при наведении (вместо «змейки»-пунктира)
+            painter.setBrush(Qt.NoBrush)
+            halo = QColor(p["accent"])
+            halo.setAlpha(int(120 * self._glow))
+            painter.setPen(QPen(halo, 1.8))
+            painter.drawRoundedRect(rect, 14, 14)
+            halo.setAlpha(int(48 * self._glow))
+            painter.setPen(QPen(halo, 3.6))
+            painter.drawRoundedRect(rect.adjusted(-1.6, -1.6, 1.6, 1.6), 15, 15)
 
 
 class NumBadge(QLabel):
@@ -918,3 +923,95 @@ class NumBadge(QLabel):
         font.setPointSizeF(11.5)
         painter.setFont(font)
         painter.drawText(self.rect(), Qt.AlignCenter, self.text())
+
+
+class Toast(QWidget):
+    """Компактное уведомление в правом нижнем углу — вместо модальных окон.
+
+    Toast.notify(window, «Товары обновлены!», «Список товаров актуален.», \"success\")
+    Показывается ~3 секунды, закрывается крестиком или сам, с плавным проявлением.
+    kind: \"success\" | \"info\" | \"error\".
+    """
+
+    _current: Optional["Toast"] = None
+
+    def __init__(self, parent: QWidget, title: str, text: str,
+                 kind: str = "info"):
+        super().__init__(parent)
+        p = theme.current()
+        color = {"success": "#4ADE80", "error": "#F87171"}.get(kind, "#7DD3FC")
+        glyph = {"success": "\u2713", "error": "\u00d7"}.get(kind, "i")
+        self._closing = False
+        self.setFixedWidth(330)
+
+        root = QHBoxLayout(self)
+        root.setContentsMargins(14, 12, 10, 12)
+        root.setSpacing(12)
+        badge = QLabel(glyph)
+        badge.setFixedSize(36, 36)
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setStyleSheet(
+            f"background: {color}; color: #1A0B1E; border-radius: 18px;"
+            " font-size: 18px; font-weight: bold;")
+        root.addWidget(badge, 0, Qt.AlignTop)
+        box = QVBoxLayout()
+        box.setSpacing(2)
+        t1 = QLabel(title)
+        t1.setStyleSheet("color: #FFFFFF; font-size: 14px;"
+                         " font-weight: bold; background: transparent;")
+        t2 = QLabel(text)
+        t2.setStyleSheet("color: #B9A8C4; font-size: 12px;"
+                         " background: transparent;")
+        t2.setWordWrap(True)
+        box.addWidget(t1)
+        box.addWidget(t2)
+        root.addLayout(box, 1)
+        close = QPushButton("\u00d7")
+        close.setFixedSize(26, 26)
+        close.setCursor(Qt.PointingHandCursor)
+        close.setStyleSheet(
+            "QPushButton { color: #8E8E97; background: transparent;"
+            " border: none; font-size: 16px; }"
+            "QPushButton:hover { color: #FFFFFF; }")
+        close.clicked.connect(self._dismiss)
+        root.addWidget(close, 0, Qt.AlignTop)
+
+        self.setStyleSheet(
+            f"Toast {{ background: {p['card']}; border: 1px solid {p['border']};"
+            f" border-radius: 10px; }}")
+
+        self._effect = QGraphicsOpacityEffect(self)
+        self._effect.setOpacity(0.0)
+        self.setGraphicsEffect(self._effect)
+        self._anim = QPropertyAnimation(self._effect, b"opacity", self)
+        self._anim.setDuration(180)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.start()
+        QTimer.singleShot(3200, self._dismiss)
+
+    def _dismiss(self) -> None:
+        if self._closing:
+            return
+        self._closing = True
+        self._anim.stop()
+        self._anim.setDuration(200)
+        self._anim.setStartValue(self._effect.opacity())
+        self._anim.setEndValue(0.0)
+        self._anim.finished.connect(self.close)
+        self._anim.start()
+
+    @classmethod
+    def notify(cls, parent: QWidget, title: str, text: str,
+               kind: str = "info") -> None:
+        if parent is None:
+            return
+        if cls._current is not None:
+            cls._current.close()
+        toast = cls(parent, title, text, kind)
+        cls._current = toast
+        toast.adjustSize()
+        toast.move(parent.width() - toast.width() - 18,
+                   parent.height() - toast.height() - 136)
+        toast.show()
+        toast.raise_()

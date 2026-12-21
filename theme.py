@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-VERSION = "2.6.2"
+VERSION = "2.6.3"
 
 # ---------------------------------------------------------------- палитры
 
@@ -268,6 +268,12 @@ QFrame#card, QFrame#statCard, QFrame#totalsCard, QFrame#panelCard {{
     border: 1px solid {p["border"]};
     border-radius: 16px;
 }}
+/* карточки итогов — с глубиной: лёгкий блик сверху + тень снаружи (set_glow) */
+QFrame#totalsCard {{
+    background-color: {p["card"]};
+    background-image: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 rgba(255, 255, 255, 18), stop:1 rgba(255, 255, 255, 0));
+}}
 QFrame#panelCard {{
     background: {p["panel"]};
     border-radius: 20px;
@@ -329,14 +335,15 @@ QLabel#emptyHint {{ color: {p["muted"]}; font-size: 13px; }}
 QLabel#pageTitle {{ font-size: 20px; font-weight: 700; }}
 QLabel#statusOk {{ color: {p["green"]}; font-size: 11px; font-weight: 600; }}
 
-/* подсказки — лёгкие и полупрозрачные (просьба пользователя) */
+/* подсказки — лёгкие, полупрозрачные, минималистичные (по концепту) */
 QToolTip {{
-  background-color: rgba(28, 14, 30, 225);
+  background-color: rgba(28, 14, 30, 228);
   color: #F5EAF1;
-  border: 1px solid rgba(244, 43, 143, 110);
+  border: 1px solid rgba(255, 255, 255, 36);
   border-radius: 8px;
   padding: 6px 10px;
   font-size: 12px;
+  font-weight: 500;
 }}
 
 /* ============================== строки заказа ============================== */

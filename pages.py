@@ -115,19 +115,10 @@ def _dialog_base(parent, title: str, text: str, glyph: str, kind: str):
 
 
 def show_message(parent, title: str, text: str, kind: str = "info") -> None:
-    glyph = "i" if kind == "info" else ("×" if kind == "error" else "!")
-    dialog, layout = _dialog_base(parent, title, text, glyph, kind)
-    buttons = QHBoxLayout()
-    buttons.addStretch(1)
-    ok = widgets.ActionButton("", icon="check", kind="round",
-                              icon_color="#FFFFFF", glyph=22)
-    ok.setFixedSize(54, 54)
-    ok.setToolTip("OK")
-    ok.setDefault(True)
-    ok.clicked.connect(dialog.accept)
-    buttons.addWidget(ok)
-    layout.addLayout(buttons)
-    dialog.exec()
+    """Компактный тост в правом нижнем углу (вместо модального окна).
+
+    Диалоги с вопросами (ask_yes_no/ask_text) остаются окнами — там нужен ответ."""
+    widgets.Toast.notify(parent, title, text, kind)
 
 
 def ask_yes_no(parent, title: str, text: str) -> bool:
@@ -502,9 +493,9 @@ class InvoicePage(QWidget):
             pix = QPixmap(core.external_path(os.path.join("assets", "ui", "cupcake_photo.png")))
         if pix.isNull():
             pix = QPixmap(core.resource_path(os.path.join("assets", "ui", "cupcake_neon.png")))
-        pic.setPixmap(pix.scaled(240, 240, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        pic.setPixmap(pix.scaled(190, 190, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         pic.setAlignment(Qt.AlignCenter)
-        set_glow(pic, "#F42B8F", 42, 130)   # мягкое розовое свечение, как в макете
+        set_glow(pic, "#F42B8F", 26, 85)   # мягкое приглушённое свечение
         empty_box.addWidget(pic)
         empty_title = QLabel("Добавьте товары в заказ")
         empty_title.setObjectName("emptyTitle")
@@ -531,6 +522,7 @@ class InvoicePage(QWidget):
         self.total_sum.setObjectName("totalsCard")
         for card in (self.total_goods, self.total_weight, self.total_sum):
             card.setFixedWidth(215)
+            set_glow(card, "#0B0410", 26, 120)   # глубина: мягкая тень
             row.addWidget(card)
         row.addStretch(1)
 
@@ -541,6 +533,7 @@ class InvoicePage(QWidget):
         self.print_btn.setFixedSize(150, 64)
         self.submit_btn = primary_button("Сформировать\nнакладную", "check")
         self.submit_btn.setFixedSize(210, 64)
+        set_glow(self.submit_btn, "#F42B8F", 24, 130)   # мягкое свечение главной кнопки
         row.addWidget(self.clear_btn)
         row.addWidget(self.print_btn)
         row.addWidget(self.submit_btn)
