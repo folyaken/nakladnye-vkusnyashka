@@ -486,6 +486,49 @@ def _buyers_name_col(sheet) -> int:
     return 0
 
 
+def load_buyers_full(path: str) -> List[Tuple[str, str, str]]:
+    """Справочник покупателей целиком: (имя, телефон, дни).
+
+    Имя уходит в накладную, телефоны и дни — только для списка в программе."""
+    workbook = _open_workbook(path)
+    if workbook is None:
+        return []
+    try:
+        sheet = workbook.active
+        rows = sheet.iter_rows(values_only=True)
+        first_row = next(rows, None)
+        if first_row is None:
+            return []
+        keys = ("покупатель", "магазин", "контрагент", "покуп", "buyer", "name", "ип")
+        name_col = None
+        for index, value in enumerate(first_row or []):
+            text = str(value).strip().lower() if value is not None else ""
+            if text and any(key in text for key in keys):
+                name_col = index
+                break
+        data_rows = rows if name_col is not None else [first_row, *rows]
+        if name_col is None:
+            name_col = 0
+
+        result: List[Tuple[str, str, str]] = []
+        seen = set()
+        for row in data_rows:
+            values = list(row or [])
+            name = (str(values[name_col]).strip()
+                    if name_col < len(values) and values[name_col] is not None else "")
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            def cell(offset: int) -> str:
+                col = name_col + offset
+                return (str(values[col]).strip()
+                        if col < len(values) and values[col] is not None else "")
+            result.append((name, cell(1), cell(2)))
+        return result
+    except Exception:
+        return []
+
+
 def add_buyer_row(path: str, name: str) -> bool:
     """Добавляет покупателя в buyers.xlsx (если такого ещё нет)."""
     clean = " ".join(str(name).split())

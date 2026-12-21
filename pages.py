@@ -1208,38 +1208,54 @@ class BuyersPage(QWidget):
         head.addWidget(open_btn)
         root.addLayout(head)
 
-        self.list = QListWidget()
-        self.list.setObjectName("suggestions")
-        self.list.setEditTriggers(QAbstractItemView.DoubleClicked
-                                  | QAbstractItemView.EditKeyPressed)
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(
+            ["Покупатель", "Телефон", "Дни"])
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.DoubleClicked
+                                   | QAbstractItemView.EditKeyPressed)
         self._loading = False
-        self.list.itemChanged.connect(self._on_rename)
+        self.table.itemChanged.connect(self._on_rename)
         hint = QLabel("Двойной клик по названию — можно переименовать, "
-                      "кнопка «Удалить» убирает выбранного покупателя.")
+                      "кнопка «Удалить» убирает выбранного покупателя. "
+                      "Телефоны и дни — справочно, правятся в Excel.")
         hint.setObjectName("muted")
         root.addWidget(hint)
-        root.addWidget(self.list, 1)
+        root.addWidget(self.table, 1)
         self.reload()
 
     def reload(self) -> None:
         self._loading = True
-        self.list.clear()
+        self.table.setRowCount(0)
+        info = {name: (phone, days) for name, phone, days
+                in core.load_buyers_full(core.external_path(core.BUYERS_FILE))}
         xlsx = buyer_values()
         added = [str(b) for b in self.settings.get("buyers", []) if str(b).strip()]
         for name in xlsx:
-            item = QListWidgetItem(name)
-            item.setData(Qt.UserRole, ("xlsx", name))
-            item.setToolTip("из файла buyers.xlsx")
-            self.list.addItem(item)
+            self._append_row("xlsx", name, *info.get(name, ("", "")))
         for name in added:
-            item = QListWidgetItem(name)
-            item.setData(Qt.UserRole, ("settings", name))
-            item.setToolTip("добавлен в программе")
-            self.list.addItem(item)
+            self._append_row("settings", name, "", "")
         total = len(xlsx) + len(added)
         self.count_badge.setText(
             f"{total} {core._plural(total, ('покупатель', 'покупателя', 'покупателей'))}")
         self._loading = False
+
+    def _append_row(self, source: str, name: str, phone: str, days: str) -> None:
+        row = self.table.rowCount()
+        self.table.insertRow(row)
+        item = QTableWidgetItem(name)
+        item.setData(Qt.UserRole, (source, name))
+        item.setToolTip("из файла buyers.xlsx" if source == "xlsx"
+                        else "добавлен в программе")
+        self.table.setItem(row, 0, item)
+        for col, text in ((1, phone), (2, days)):
+            cell = QTableWidgetItem(text)
+            cell.setFlags(cell.flags() & ~Qt.ItemIsEditable)
+            self.table.setItem(row, col, cell)
 
     def add_buyer(self) -> None:
         name = ask_text(self, "Новый покупатель",
@@ -1265,12 +1281,12 @@ class BuyersPage(QWidget):
         self.reload()
 
     def delete_buyer(self) -> None:
-        item = self.list.currentItem()
-        if item is None:
+        row = self.table.currentRow()
+        if row < 0 or self.table.item(row, 0) is None:
             show_message(self, "Кого удалить?",
                          "Сначала выберите покупателя в списке.", kind="info")
             return
-        source, name = item.data(Qt.UserRole)
+        source, name = self.table.item(row, 0).data(Qt.UserRole)
         if source == "xlsx":
             core.delete_buyer_row(core.external_path(core.BUYERS_FILE), name)
         else:
@@ -1280,9 +1296,11 @@ class BuyersPage(QWidget):
         self.reload()
 
     def _on_rename(self, item) -> None:
-        if self._loading:
+        if self._loading or item.column() != 0:
             return
         source, old = item.data(Qt.UserRole)
+        if source is None:
+            return
         new = " ".join(item.text().split())
         if not new:
             item.setText(old)
