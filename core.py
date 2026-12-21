@@ -419,6 +419,141 @@ def load_buyers(path: str) -> List[str]:
 # НАСТРОЙКИ ПРОГРАММЫ (номер накладной, список магазинов)
 # --------------------------------------------------------------------------
 
+def _catalog_columns(sheet) -> Tuple[int, int, int, Optional[int], Optional[int]]:
+    """Шапка справочника товаров.
+
+    Возвращает (первая строка данных, колонка названия, цена коробки,
+    вес, цена за 1 кг) — индексы с нуля."""
+    all_rows = [row for row in sheet.iter_rows(values_only=True) if row is not None]
+    name_col = price_col = weight_col = None
+    data_start = 0
+    for index in range(min(len(all_rows), 12)):
+        found_name, found_price, found_weight, has_header = _detect_columns(all_rows[index])
+        if has_header:
+            name_col, price_col, weight_col = found_name, found_price, found_weight
+            data_start = index + 1
+            break
+    per_kg_col = None
+    if data_start:
+        header = all_rows[data_start - 1]
+        for index, value in enumerate(header):
+            text = str(value).strip().lower() if value is not None else ""
+            if "цена" in text and "кг" in text:
+                per_kg_col = index
+                break
+    return data_start, name_col or 0, price_col if price_col is not None else 1, weight_col, per_kg_col
+
+
+def save_product_price(path: str, name: str, weight: float, price: float) -> bool:
+    """Обновляет вес и цену товара прямо в products.xlsx.
+
+    Структура файла сохраняется: меняются только ячейки найденного товара
+    (вес, цена коробки и цена за 1 кг — пересчитывается)."""
+    try:
+        workbook = load_workbook(path)
+    except (OSError, ValueError, KeyError, BadZipFile):
+        return False
+    try:
+        sheet = workbook.active
+        data_start, name_col, price_col, weight_col, per_kg_col = _catalog_columns(sheet)
+        target = " ".join(str(name).split()).lower()
+        for row_index in range(data_start + 1, sheet.max_row + 1):
+            raw = sheet.cell(row=row_index, column=name_col + 1).value
+            if raw is None or " ".join(str(raw).split()).lower() != target:
+                continue
+            if weight_col is not None:
+                sheet.cell(row=row_index, column=weight_col + 1).value = (
+                    weight if weight > 0 else None)
+            sheet.cell(row=row_index, column=price_col + 1).value = price
+            if per_kg_col is not None:
+                sheet.cell(row=row_index, column=per_kg_col + 1).value = (
+                    round(price / weight, 2) if weight > 0 else None)
+            workbook.save(path)
+            return True
+        return False
+    finally:
+        workbook.close()
+
+
+def _buyers_name_col(sheet) -> int:
+    """Колонка с названием магазина в buyers.xlsx (как в load_buyers)."""
+    first_row = next(sheet.iter_rows(values_only=True), None)
+    keys = ("покупатель", "магазин", "контрагент", "покуп", "buyer", "name", "ип")
+    for index, value in enumerate(first_row or []):
+        text = str(value).strip().lower() if value is not None else ""
+        if text and any(key in text for key in keys):
+            return index
+    return 0
+
+
+def add_buyer_row(path: str, name: str) -> bool:
+    """Добавляет покупателя в buyers.xlsx (если такого ещё нет)."""
+    clean = " ".join(str(name).split())
+    if not clean:
+        return False
+    try:
+        workbook = load_workbook(path)
+    except (OSError, ValueError, KeyError, BadZipFile):
+        return False
+    try:
+        sheet = workbook.active
+        name_col = _buyers_name_col(sheet)
+        for row_index in range(1, sheet.max_row + 1):
+            raw = sheet.cell(row=row_index, column=name_col + 1).value
+            if raw is not None and " ".join(str(raw).split()).lower() == clean.lower():
+                return True  # уже есть
+        sheet.cell(row=sheet.max_row + 1, column=name_col + 1).value = clean
+        workbook.save(path)
+        return True
+    finally:
+        workbook.close()
+
+
+def rename_buyer_row(path: str, old_name: str, new_name: str) -> bool:
+    """Переименовывает покупателя в buyers.xlsx."""
+    clean = " ".join(str(new_name).split())
+    if not clean:
+        return False
+    try:
+        workbook = load_workbook(path)
+    except (OSError, ValueError, KeyError, BadZipFile):
+        return False
+    try:
+        sheet = workbook.active
+        name_col = _buyers_name_col(sheet)
+        target = " ".join(str(old_name).split()).lower()
+        for row_index in range(1, sheet.max_row + 1):
+            raw = sheet.cell(row=row_index, column=name_col + 1).value
+            if raw is not None and " ".join(str(raw).split()).lower() == target:
+                sheet.cell(row=row_index, column=name_col + 1).value = clean
+                workbook.save(path)
+                return True
+        return False
+    finally:
+        workbook.close()
+
+
+def delete_buyer_row(path: str, name: str) -> bool:
+    """Удаляет покупателя из buyers.xlsx."""
+    try:
+        workbook = load_workbook(path)
+    except (OSError, ValueError, KeyError, BadZipFile):
+        return False
+    try:
+        sheet = workbook.active
+        name_col = _buyers_name_col(sheet)
+        target = " ".join(str(name).split()).lower()
+        for row_index in range(1, sheet.max_row + 1):
+            raw = sheet.cell(row=row_index, column=name_col + 1).value
+            if raw is not None and " ".join(str(raw).split()).lower() == target:
+                sheet.delete_rows(row_index)
+                workbook.save(path)
+                return True
+        return False
+    finally:
+        workbook.close()
+
+
 def load_settings() -> dict:
     try:
         with open(external_path(SETTINGS_FILE), "r", encoding="utf-8") as handle:

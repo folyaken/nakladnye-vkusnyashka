@@ -282,10 +282,12 @@ class AppFlow(unittest.TestCase):
                         'накладная № 5')
 
     def test_17_buyers_page(self):
-        """Покупатели: добавление сохраняется в настройках."""
+        """Покупатели: добавление сохраняется в справочник buyers.xlsx."""
         self.win.show_page('buyers')
         self.win.buyers.add_buyer()
-        self.assertIn('ИП Новый Н. Н.', self.win.settings.get('buyers', []))
+        self.assertIn('ИП Новый Н. Н.',
+                      core.load_buyers(core.external_path(core.BUYERS_FILE)),
+                      'покупатель сохранён в buyers.xlsx')
         self.assertEqual(self.win.buyers.count_badge.text().split()[0], str(
             len(core.load_buyers(core.external_path(core.BUYERS_FILE)))
             + len(self.win.settings.get('buyers', []))), 'счётчик покупателей')

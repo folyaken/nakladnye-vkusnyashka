@@ -680,7 +680,7 @@ class NavButton(QPushButton):
     def enterEvent(self, event):
         self._animate("anim_glow", 1.0, 250)
         self._snake_loop().start()
-        self._animate("anim_shine", 1.2, 380, QEasingCurve.Linear, start=-0.2)
+        # бегущий блик на кнопках меню убран по просьбе пользователя
         self.update(); super().enterEvent(event)
 
     def leaveEvent(self, event):

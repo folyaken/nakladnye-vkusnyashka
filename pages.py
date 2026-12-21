@@ -218,9 +218,7 @@ class OrderRow(QWidget):
         self.product.addItems([p.name for p in products])
         self.product.setCurrentIndex(-1)   # пустое поле, без «Фантазия груша»
         self.product.setPlaceholderText("Начните вводить название товара…")
-        self.product.setMaximumWidth(420)  # панель ввода уже, цифры — колонками
-        layout.addWidget(self.product)
-        layout.addStretch(1)
+        layout.addWidget(self.product, 1)
 
         self.qty = QLineEdit("1")
         self.qty.setAlignment(Qt.AlignCenter)
@@ -1082,9 +1080,16 @@ class ProductsPage(QWidget):
         self.table.setColumnWidth(1, 160)   # Кг за коробку
         self.table.setColumnWidth(2, 160)   # Цена за 1 кг
         self.table.setColumnWidth(3, 170)   # Цена за коробку
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setEditTriggers(QAbstractItemView.DoubleClicked
+                                   | QAbstractItemView.EditKeyPressed)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.verticalHeader().setVisible(False)
+        self._loading = False
+        self.table.itemChanged.connect(self._on_item_changed)
+        hint = QLabel("Двойной клик по ячейке «Кг за коробку» или «Цена за коробку» "
+                      "— и можно менять значения прямо здесь.")
+        hint.setObjectName("muted")
+        root.addWidget(hint)
         root.addWidget(self.table, 1)
         self.reload()
 
@@ -1099,6 +1104,7 @@ class ProductsPage(QWidget):
                              "не удалось.\nРаспакируйте архив в постоянную папку "
                              "и запускайте программу оттуда.", kind="error")
         products = core.load_products(path)
+        self._loading = True
         self.table.setRowCount(len(products))
         for row, product in enumerate(products):
             kg = (core.format_qty(product.weight) if product.weight > 0 else "—")
@@ -1107,9 +1113,50 @@ class ProductsPage(QWidget):
             values = (product.name, kg, per_kg,
                       core.format_money(product.price))
             for col, text in enumerate(values):
-                self.table.setItem(row, col, QTableWidgetItem(text))
+                item = QTableWidgetItem(text)
+                if col not in (1, 3):
+                    item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+                self.table.setItem(row, col, item)
+        self._loading = False
         self.count_badge.setText(
             f"{len(products)} {core._plural(len(products), ('товар', 'товара', 'товаров'))}")
+        if self._on_changed:
+            self._on_changed()
+
+    def _on_item_changed(self, item) -> None:
+        if self._loading:
+            return
+        row, col = item.row(), item.column()
+        if col not in (1, 3):
+            return
+        name_item = self.table.item(row, 0)
+        if name_item is None:
+            return
+        name = name_item.text()
+        kg_item = self.table.item(row, 1)
+        price_item = self.table.item(row, 3)
+        weight = core.parse_number(kg_item.text() if kg_item else None)
+        price = core.parse_number(price_item.text() if price_item else None)
+        if weight is None or weight < 0 or price is None or price < 0:
+            show_message(self, "Неверное число",
+                         "Впишите число: кг — например 2 или 0,625, "
+                         "цену — например 630 или 1 234,50.", kind="error")
+            self.reload()   # возвращаем прежние значения
+            return
+        path = core.external_path(core.PRODUCTS_FILE)
+        if not core.save_product_price(path, name, weight, price):
+            show_message(self, "Не сохранилось",
+                         "Не удалось записать изменения в products.xlsx. "
+                         "Проверьте, не открыт ли файл в Excel.", kind="error")
+            self.reload()
+            return
+        self._loading = True
+        per_kg_item = self.table.item(row, 2)
+        if per_kg_item is not None:
+            per_kg_item.setText(core.format_money(price / weight) if weight > 0 else "—")
+        kg_item.setText(core.format_qty(weight) if weight > 0 else "—")
+        price_item.setText(core.format_money(price))
+        self._loading = False
         if self._on_changed:
             self._on_changed()
 
@@ -1145,6 +1192,9 @@ class BuyersPage(QWidget):
         add_btn = pill_button("Новый покупатель", "plus")
         add_btn.clicked.connect(self.add_buyer)
         head.addWidget(add_btn)
+        del_btn = ghost_button("Удалить", "cross")
+        del_btn.clicked.connect(self.delete_buyer)
+        head.addWidget(del_btn)
         open_btn = ghost_button("Открыть в Excel", "docs")
         open_btn.clicked.connect(
             lambda: core.open_in_browser(core.external_path(core.BUYERS_FILE)))
@@ -1153,31 +1203,94 @@ class BuyersPage(QWidget):
 
         self.list = QListWidget()
         self.list.setObjectName("suggestions")
+        self.list.setEditTriggers(QAbstractItemView.DoubleClicked
+                                  | QAbstractItemView.EditKeyPressed)
+        self._loading = False
+        self.list.itemChanged.connect(self._on_rename)
+        hint = QLabel("Двойной клик по названию — можно переименовать, "
+                      "кнопка «Удалить» убирает выбранного покупателя.")
+        hint.setObjectName("muted")
+        root.addWidget(hint)
         root.addWidget(self.list, 1)
         self.reload()
 
     def reload(self) -> None:
+        self._loading = True
         self.list.clear()
         xlsx = buyer_values()
         added = [str(b) for b in self.settings.get("buyers", []) if str(b).strip()]
         for name in xlsx:
-            self.list.addItem(QListWidgetItem(f"📗  {name}"))
+            item = QListWidgetItem(name)
+            item.setData(Qt.UserRole, ("xlsx", name))
+            item.setToolTip("из файла buyers.xlsx")
+            self.list.addItem(item)
         for name in added:
-            self.list.addItem(QListWidgetItem(f"✏️  {name}  (добавлен в программе)"))
+            item = QListWidgetItem(name)
+            item.setData(Qt.UserRole, ("settings", name))
+            item.setToolTip("добавлен в программе")
+            self.list.addItem(item)
         total = len(xlsx) + len(added)
         self.count_badge.setText(
             f"{total} {core._plural(total, ('покупатель', 'покупателя', 'покупателей'))}")
+        self._loading = False
 
     def add_buyer(self) -> None:
         name = ask_text(self, "Новый покупатель",
                         "Название магазина или ИП:", "")
         if not name:
             return
+        name = " ".join(name.split())
+        path = core.external_path(core.BUYERS_FILE)
+        if not os.path.exists(path):
+            try:
+                core.create_buyers_template(path)
+            except OSError:
+                pass
+        if core.add_buyer_row(path, name):
+            self.reload()
+            return
+        # файл недоступен — сохраняем в настройках, как раньше
         buyers = [str(b) for b in self.settings.get("buyers", []) if str(b).strip()]
         if name.lower() not in (b.lower() for b in buyers):
             buyers.insert(0, name)
         self.settings["buyers"] = buyers[:40]
         core.save_settings(self.settings)
+        self.reload()
+
+    def delete_buyer(self) -> None:
+        item = self.list.currentItem()
+        if item is None:
+            show_message(self, "Кого удалить?",
+                         "Сначала выберите покупателя в списке.", kind="info")
+            return
+        source, name = item.data(Qt.UserRole)
+        if source == "xlsx":
+            core.delete_buyer_row(core.external_path(core.BUYERS_FILE), name)
+        else:
+            buyers = [str(b) for b in self.settings.get("buyers", []) if str(b).strip()]
+            self.settings["buyers"] = [b for b in buyers if b != name]
+            core.save_settings(self.settings)
+        self.reload()
+
+    def _on_rename(self, item) -> None:
+        if self._loading:
+            return
+        source, old = item.data(Qt.UserRole)
+        new = " ".join(item.text().split())
+        if not new:
+            item.setText(old)
+            return
+        if new == old:
+            return
+        if source == "xlsx":
+            if not core.rename_buyer_row(core.external_path(core.BUYERS_FILE), old, new):
+                item.setText(old)
+                return
+        else:
+            buyers = [str(b) for b in self.settings.get("buyers", []) if str(b).strip()]
+            self.settings["buyers"] = [new if b == old else b for b in buyers]
+            core.save_settings(self.settings)
+        item.setData(Qt.UserRole, (source, new))
         self.reload()
 
 
