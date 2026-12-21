@@ -680,12 +680,19 @@ class InvoicePage(QWidget):
     def reload_catalog(self, initial: bool = False) -> None:
         path = core.external_path(core.PRODUCTS_FILE)
         if not os.path.exists(path):
-            core.create_products_template(path)
-            if initial:
-                show_message(self, "Создан прайс-лист",
-                             "Рядом с программой создан файл products.xlsx "
-                             "с примерами товаров.\nЗаполните его своими ценами.",
-                             kind="info")
+            try:
+                core.create_products_template(path)
+                if initial:
+                    show_message(self, "Создан прайс-лист",
+                                 "Рядом с программой создан файл products.xlsx "
+                                 "с примерами товаров.\nЗаполните его своими ценами.",
+                                 kind="info")
+            except OSError:
+                if initial:
+                    show_message(self, "Распакируйте архив",
+                                 "Программа запущена прямо из архива — файлы создать "
+                                 "не удалось.\nРаспакируйте архив в постоянную папку "
+                                 "и запускайте программу оттуда.", kind="error")
         self.products = core.load_products(path)
         names = [p.name for p in self.products]
         for row in self.rows:
@@ -886,7 +893,10 @@ def buyer_values() -> List[str]:
     """Покупатели: справочник xlsx + добавленные в программе."""
     path = core.external_path(core.BUYERS_FILE)
     if not os.path.exists(path):
-        core.create_buyers_template(path)
+        try:
+            core.create_buyers_template(path)
+        except OSError:
+            pass  # запуск из архива: переживём без файла
     return list(core.load_buyers(path))
 
 
@@ -1081,7 +1091,13 @@ class ProductsPage(QWidget):
     def reload(self) -> None:
         path = core.external_path(core.PRODUCTS_FILE)
         if not os.path.exists(path):
-            core.create_products_template(path)
+            try:
+                core.create_products_template(path)
+            except OSError:
+                show_message(self, "Распакируйте архив",
+                             "Программа запущена прямо из архива — файлы создать "
+                             "не удалось.\nРаспакируйте архив в постоянную папку "
+                             "и запускайте программу оттуда.", kind="error")
         products = core.load_products(path)
         self.table.setRowCount(len(products))
         for row, product in enumerate(products):

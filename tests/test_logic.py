@@ -120,6 +120,18 @@ check("без заголовка",
       [(p.name, p.price) for p in app.load_products(str(TMP / "no_header.xlsx"))],
       [("Пирожок", 30.5)])
 
+print("== отсутствующие и битые файлы ==")
+check("нет products.xlsx -> пусто, без падения",
+      app.load_products(str(TMP / "нет_такого.xlsx")), [])
+check("нет buyers.xlsx -> пусто, без падения",
+      app.load_buyers(str(TMP / "нет_такого.xlsx")), [])
+broken = TMP / "битый.xlsx"
+broken.write_bytes("это не excel".encode())
+check("битый products.xlsx -> пусто, без падения",
+      app.load_products(str(broken)), [])
+check("битый buyers.xlsx -> пусто, без падения",
+      app.load_buyers(str(broken)), [])
+
 print("== справочник покупателей ==")
 buyers_path = TMP / "buyers.xlsx"
 app.create_buyers_template(str(buyers_path))

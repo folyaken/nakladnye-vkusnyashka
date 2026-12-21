@@ -20,6 +20,7 @@ from html import escape
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from zipfile import BadZipFile
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 
@@ -308,9 +309,22 @@ def _looks_like_header(name: str) -> bool:
             or lowered.startswith("лист "))
 
 
+def _open_workbook(path: str):
+    """Открывает Excel-файл. Если файла нет или он битый — None, без исключений.
+
+    Программа может быть запущена прямо из архива (WinRAR) — файлов рядом
+    может не быть; падать в такой ситуации нельзя."""
+    try:
+        return load_workbook(path, read_only=True, data_only=True)
+    except (OSError, ValueError, KeyError, BadZipFile):
+        return None
+
+
 def load_products(path: str) -> List[Product]:
     """Читает справочник товаров из Excel. Вызывается один раз при запуске."""
-    workbook = load_workbook(path, read_only=True, data_only=True)
+    workbook = _open_workbook(path)
+    if workbook is None:
+        return []
     try:
         sheet = workbook.active
         all_rows = [row for row in sheet.iter_rows(values_only=True) if row is not None]
@@ -361,7 +375,9 @@ def load_products(path: str) -> List[Product]:
 
 def load_buyers(path: str) -> List[str]:
     """Читает справочник покупателей из Excel (первый подходящий столбец)."""
-    workbook = load_workbook(path, read_only=True, data_only=True)
+    workbook = _open_workbook(path)
+    if workbook is None:
+        return []
     try:
         sheet = workbook.active
         rows = sheet.iter_rows(values_only=True)
