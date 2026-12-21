@@ -216,6 +216,7 @@ class OrderRow(QWidget):
 
         self.product = FieldComboBox()
         self.product.addItems([p.name for p in products])
+        self.product.setCurrentIndex(-1)   # пустое поле, без «Фантазия груша»
         self.product.setPlaceholderText("Начните вводить название товара…")
         layout.addWidget(self.product, 1)
 
@@ -645,7 +646,7 @@ class InvoicePage(QWidget):
             f"{core.format_weight(round(sum(weights), 3))} кг" if weights else "0,00 кг")
         self.total_sum.set_value(f"{core.format_money(total)} ₽")
 
-        self._set_empty_state(all(row.is_empty() for row in self.rows))
+        self._set_empty_state(not self.rows)
 
     def _set_empty_state(self, empty: bool) -> None:
         self.empty_state.setVisible(empty)
@@ -1061,9 +1062,12 @@ class ProductsPage(QWidget):
 
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(
-            ["Наименование", "Вес, кг", "Цена за 1 кг", "Цена коробки"])
+            ["Наименование", "Кг за коробку", "Цена за 1 кг", "Цена за коробку"])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.table.setColumnWidth(1, 160)   # Кг за коробку
+        self.table.setColumnWidth(2, 160)   # Цена за 1 кг
+        self.table.setColumnWidth(3, 170)   # Цена за коробку
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.verticalHeader().setVisible(False)
@@ -1077,8 +1081,11 @@ class ProductsPage(QWidget):
         products = core.load_products(path)
         self.table.setRowCount(len(products))
         for row, product in enumerate(products):
-            values = (product.name, core.format_qty(product.weight),
-                      core.format_money(product.price), "")
+            kg = (core.format_qty(product.weight) if product.weight > 0 else "—")
+            per_kg = (core.format_money(product.price / product.weight)
+                      if product.weight > 0 else "—")
+            values = (product.name, kg, per_kg,
+                      core.format_money(product.price))
             for col, text in enumerate(values):
                 self.table.setItem(row, col, QTableWidgetItem(text))
         self.count_badge.setText(
