@@ -205,19 +205,19 @@ class FooterBar(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("footerBar")
-        self.setFixedHeight(44)
+        self.setFixedHeight(24)   # компактная полоска — просьба пользователя
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(18, 0, 12, 0)
-        layout.setSpacing(10)
+        layout.setContentsMargins(12, 0, 10, 0)
+        layout.setSpacing(8)
 
-        layout.addWidget(widgets.StatusDot("#3ECF6E"))
+        layout.addWidget(widgets.StatusDot("#3ECF6E", 6))
         status = QLabel("Готов к работе")
         status.setObjectName("statusOk")
         layout.addWidget(status)
-        layout.addSpacing(6)
+        layout.addSpacing(4)
         version = QLabel(f"Версия: {theme.VERSION}")
         version.setObjectName("muted")
-        version.setStyleSheet("font-size: 12px;")
+        version.setStyleSheet("font-size: 10px;")
         layout.addWidget(version)
         layout.addStretch(1)
 

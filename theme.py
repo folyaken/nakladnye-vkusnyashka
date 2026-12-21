@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-VERSION = "2.5.8"
+VERSION = "2.5.9"
 
 # ---------------------------------------------------------------- палитры
 
@@ -327,7 +327,7 @@ QLabel#theadLine {{
 QLabel#emptyTitle {{ font-size: 18px; font-weight: 700; }}
 QLabel#emptyHint {{ color: {p["muted"]}; font-size: 13px; }}
 QLabel#pageTitle {{ font-size: 20px; font-weight: 700; }}
-QLabel#statusOk {{ color: {p["green"]}; font-size: 12px; font-weight: 600; }}
+QLabel#statusOk {{ color: {p["green"]}; font-size: 11px; font-weight: 600; }}
 
 /* ============================== строки заказа ============================== */
 QWidget#orderRow {{

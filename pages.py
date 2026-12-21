@@ -533,8 +533,9 @@ class InvoicePage(QWidget):
             row.addWidget(card)
         row.addStretch(1)
 
-        self.clear_btn = ghost_button("Очистить\nзаказ", "refresh")
+        self.clear_btn = ghost_button("Следующий\nзаказ", "refresh")
         self.clear_btn.setFixedSize(150, 64)
+        self.clear_btn.setToolTip("Очистить заказ и начать следующий")
         self.print_btn = ghost_button("Печать\nнакладной", "printer")
         self.print_btn.setFixedSize(150, 64)
         self.submit_btn = primary_button("Сформировать\nнакладную", "check")
@@ -543,7 +544,7 @@ class InvoicePage(QWidget):
         row.addWidget(self.print_btn)
         row.addWidget(self.submit_btn)
 
-        self.clear_btn.clicked.connect(self.clear_order)
+        self.clear_btn.clicked.connect(self.next_order)
         self.print_btn.clicked.connect(self.print_draft)
         self.submit_btn.clicked.connect(self.create_invoice)
         return row
@@ -846,14 +847,24 @@ class InvoicePage(QWidget):
             handle.write(html)
         core.open_in_browser(path)
 
-    def clear_order(self) -> None:
+    def next_order(self) -> None:
+        """Следующий заказ: очистить форму, дата — сегодня, курсор в «Покупатель».
+
+        Номер накладной не трогаем: он списывается только при сохранении,
+        поэтому дырок в нумерации не будет."""
         has_data = (bool(self.buyer.currentText().strip())
                     or any(not row.is_empty() for row in self.rows))
-        if has_data and not ask_yes_no(self, "Очистить заказ?",
+        if has_data and not ask_yes_no(self, "Начать следующий заказ?",
                                        "Все введённые строки будут удалены. Продолжить?"):
             return
         self.buyer.setCurrentText("")
         self.restore([])
+        self.invoice_date = QDate.currentDate()
+        self.date_label.setText(self._date_text())
+        self.buyer.setFocus()
+
+    def clear_order(self) -> None:
+        self.next_order()   # прежнее имя — для совместимости
 
 
 class PanelCard(QFrame):
