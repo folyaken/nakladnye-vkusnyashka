@@ -20,7 +20,7 @@ from html import escape
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from zipfile import BadZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 
@@ -552,6 +552,91 @@ def delete_buyer_row(path: str, name: str) -> bool:
         return False
     finally:
         workbook.close()
+
+
+BACKUPS_DIR = "Backups"
+
+
+def backup_folder() -> str:
+    return os.path.join(app_folder(), BACKUPS_DIR)
+
+
+def make_backup() -> Optional[str]:
+    """Zip-копия всех данных: товары, покупатели, настройки, история.
+
+    Файл кладётся в папку Backups рядом с программой. None — не получилось."""
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    path = os.path.join(backup_folder(), f"Резервная_копия_{stamp}.zip")
+    try:
+        os.makedirs(backup_folder(), exist_ok=True)
+        with ZipFile(path, "w", ZIP_DEFLATED) as archive:
+            for name in (PRODUCTS_FILE, BUYERS_FILE, SETTINGS_FILE):
+                full = external_path(name)
+                if os.path.exists(full):
+                    archive.write(full, name)
+            history = history_folder()
+            if os.path.isdir(history):
+                for name in sorted(os.listdir(history)):
+                    full = os.path.join(history, name)
+                    if os.path.isfile(full):
+                        archive.write(full, os.path.join("Накладные", name))
+        return path
+    except Exception:
+        return None
+
+
+def latest_backup() -> Optional[str]:
+    """Путь к самой свежей резервной копии (или None)."""
+    folder = backup_folder()
+    if not os.path.isdir(folder):
+        return None
+    zips = [os.path.join(folder, name) for name in os.listdir(folder)
+            if name.endswith(".zip")]
+    return max(zips, key=os.path.getmtime) if zips else None
+
+
+def restore_backup(path: Optional[str] = None) -> Optional[str]:
+    """Распаковывает копию обратно. Возвращает путь к копии или None.
+
+    Восстанавливает товары, покупателей, настройки и историю."""
+    source = path or latest_backup()
+    if not source or not os.path.exists(source):
+        return None
+    try:
+        with ZipFile(source) as archive:
+            for name in archive.namelist():
+                parts = name.replace("\\", "/").split("/")
+                if parts[-1] == "":
+                    continue
+                # допускаем только известные файлы и папку истории
+                if len(parts) == 1:
+                    if parts[0] not in (PRODUCTS_FILE, BUYERS_FILE, SETTINGS_FILE):
+                        continue
+                elif len(parts) == 2 and parts[0] == "Накладные":
+                    pass
+                else:
+                    continue
+                target = os.path.join(app_folder(), *parts)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with archive.open(name) as src_file, open(target, "wb") as dst_file:
+                    dst_file.write(src_file.read())
+        return source
+    except Exception:
+        return None
+
+
+def auto_backup() -> None:
+    """Раз в сутки сам делает копию при запуске (молча, в фоне)."""
+    try:
+        stamp = datetime.now().strftime("%Y-%m-%d")
+        folder = backup_folder()
+        if os.path.isdir(folder) and any(
+                name.startswith(f"Резервная_копия_{stamp}")
+                for name in os.listdir(folder)):
+            return
+        make_backup()
+    except Exception:
+        pass
 
 
 def load_settings() -> dict:

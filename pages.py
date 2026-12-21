@@ -1310,9 +1310,10 @@ class SettingsPage(QWidget):
     navigate = Signal(str)
     theme_selected = Signal(str)
 
-    def __init__(self, settings: dict, parent=None):
+    def __init__(self, settings: dict, on_restored=None, parent=None):
         super().__init__(parent)
         self.settings = settings
+        self._on_restored = on_restored
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 16, 20, 16)
         root.setSpacing(12)
@@ -1383,6 +1384,23 @@ class SettingsPage(QWidget):
             files_box.addWidget(button)
         form.addWidget(files_card, 1)
 
+        backup_card = QFrame()
+        backup_card.setObjectName("card")
+        backup_box = QVBoxLayout(backup_card)
+        backup_box.setContentsMargins(18, 14, 18, 14)
+        backup_box.setSpacing(8)
+        label4 = QLabel("Резервная копия")
+        label4.setObjectName("statLabel")
+        backup_box.addWidget(label4)
+        for text, icon, handler in (
+                ("Сделать копию", "box", self._make_backup),
+                ("Восстановить из копии", "history", self._restore_backup),
+                ("Открыть папку копий", "docs", self._open_backups)):
+            button = ghost_button(text, icon)
+            button.clicked.connect(handler)
+            backup_box.addWidget(button)
+        form.addWidget(backup_card, 1)
+
         root.addLayout(form)
 
         about = QLabel(f"{core.APP_TITLE}\nВерсия: {theme.VERSION}  ·  "
@@ -1405,3 +1423,43 @@ class SettingsPage(QWidget):
 
     def _open_manual(self) -> None:
         core.open_in_browser(core.external_path("ИНСТРУКЦИЯ.html"))
+
+    # --- резервные копии -------------------------------------------------
+
+    def _make_backup(self) -> None:
+        path = core.make_backup()
+        if path:
+            show_message(self, "Копия создана",
+                         f"Все данные сохранены в файл:\n{path}\n\n"
+                         "Товары, покупатели, настройки и история накладных.",
+                         kind="info")
+        else:
+            show_message(self, "Не удалось создать копию",
+                         "Проверьте, что программа лежит не в защищённой "
+                         "папке (например, перенесите её на Рабочий стол).",
+                         kind="error")
+
+    def _restore_backup(self) -> None:
+        source = core.latest_backup()
+        if not source:
+            show_message(self, "Копий пока нет",
+                         "Сначала нажмите «Сделать копию».", kind="info")
+            return
+        if not ask_yes_no(self, "Восстановить данные?",
+                          f"Будет загружена копия:\n{source}\n\n"
+                          "Текущие товары, покупатели и история будут "
+                          "заменены данными из копии. Продолжить?"):
+            return
+        restored = core.restore_backup(source)
+        if restored:
+            if self._on_restored is not None:
+                self._on_restored()
+            show_message(self, "Данные восстановлены",
+                         f"Копия загружена:\n{restored}", kind="info")
+        else:
+            show_message(self, "Не удалось восстановить",
+                         "Файл копии повреждён или недоступен.", kind="error")
+
+    def _open_backups(self) -> None:
+        os.makedirs(core.backup_folder(), exist_ok=True)
+        core.open_in_browser(core.backup_folder())

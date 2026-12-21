@@ -620,22 +620,69 @@ class FieldComboBox(QComboBox):
             painter.drawPixmap(self.width() - 26, (self.height() - 14) // 2, icon)
 
 class EdgeToggle(QPushButton):
-    """Кнопка-шеврон на краю бокового меню: свернуть/развернуть (как в NEXUS)."""
+    """Кнопка-шеврон на краю бокового меню: свернуть/развернуть (как в NEXUS).
+
+    Шеврон поворачивается анимацией и всегда смотрит ТУДА, куда уедет панель:
+    «‹» — свернуть влево, «›» — развернуть вправо."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(26, 26)
         self.setCursor(Qt.PointingHandCursor)
-        self._collapsed = False
-        self._pix_left = tinted_icon("chevron", "#D8C4D2", 12)   # «‹» свернуть
-        self._pix_right = self._pix_left.transformed(
-            QTransform().scale(-1, 1))                             # «›» развернуть
+        self._turn = 0.0      # 0 = «‹» (свернуть), 180 = «›» (развернуть)
+        self._scale = 1.0
+        self._pix = tinted_icon("navtoggle", "#D8C4D2", 13)
         self.setToolTip("Свернуть меню")
+        self._anims: Dict[str, QPropertyAnimation] = {}
 
-    def set_state(self, collapsed: bool) -> None:
-        self._collapsed = collapsed
-        self.setToolTip("Развернуть меню" if collapsed else "Свернуть меню")
+    def get_turn(self) -> float:
+        return self._turn
+
+    def set_turn(self, value: float) -> None:
+        self._turn = value
         self.update()
+
+    anim_turn = Property(float, get_turn, set_turn)
+
+    def get_scale(self) -> float:
+        return self._scale
+
+    def set_scale(self, value: float) -> None:
+        self._scale = value
+        self.update()
+
+    anim_scale = Property(float, get_scale, set_scale)
+
+    def _animate(self, prop: str, end: float, duration: int,
+                 easing=QEasingCurve.OutCubic) -> None:
+        anim = self._anims.get(prop)
+        if anim is None:
+            anim = QPropertyAnimation(self, prop.encode(), self)
+            self._anims[prop] = anim
+        anim.stop()
+        anim.setDuration(duration)
+        anim.setEasingCurve(easing)
+        anim.setStartValue(getattr(self, prop))
+        anim.setEndValue(end)
+        anim.start()
+
+    def set_state(self, collapsed: bool, animate: bool = True) -> None:
+        """Поворачивает шеврон в сторону движения панели."""
+        self.setToolTip("Развернуть меню" if collapsed else "Свернуть меню")
+        target = 180.0 if collapsed else 0.0
+        if animate:
+            self._animate("anim_turn", target, 220, QEasingCurve.OutCubic)
+        else:
+            self.set_turn(target)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self.isEnabled():
+            self._animate("anim_scale", 0.88, 90)
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._animate("anim_scale", 1.0, 180, QEasingCurve.OutBack)
+        super().mouseReleaseEvent(event)
 
     def paintEvent(self, event):
         p = theme.current()
@@ -647,9 +694,15 @@ class EdgeToggle(QPushButton):
                          else QColor(p["card"]))
         painter.setPen(QPen(QColor(p["border"]), 1))
         painter.drawRoundedRect(rect, 8, 8)
-        pix = self._pix_right if self._collapsed else self._pix_left
-        painter.drawPixmap(int((self.width() - pix.width()) / 2),
-                           int((self.height() - pix.height()) / 2), pix)
+        if abs(self._scale - 1.0) > 0.001:
+            cx, cy = self.width() / 2.0, self.height() / 2.0
+            painter.translate(cx, cy)
+            painter.scale(self._scale, self._scale)
+            painter.translate(-cx, -cy)
+        painter.translate(self.width() / 2.0, self.height() / 2.0)
+        painter.rotate(self._turn)
+        painter.drawPixmap(int(-self._pix.width() / 2),
+                           int(-self._pix.height() / 2), self._pix)
 
 
 class NavButton(QPushButton):
@@ -664,7 +717,7 @@ class NavButton(QPushButton):
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedSize(96, 78)
-        self._collapsed = False
+        self._t = 0.0   # 0 = развёрнут, 1 = свёрнут (см. set_collapse_t)
         # серая иконка — обычное состояние; цветная — у активного пункта
         self._pix_on = tinted_icon(icon, ICON_WHITE, 22)
         self._pix_off = tinted_icon(icon, "#8E8E97", 22)
@@ -740,15 +793,13 @@ class NavButton(QPushButton):
             self._anims["anim_snake"] = anim
         return anim
 
-    def set_collapsed(self, collapsed: bool) -> None:
-        """Свёрнутое меню: только значок, подпись — в подсказке при наведении."""
-        self._collapsed = collapsed
-        if collapsed:
-            self.setToolTip(self.text())
-            self.setFixedSize(56, 56)
-        else:
-            self.setToolTip("")
-            self.setFixedSize(96, 78)
+    def set_collapse_t(self, t: float) -> None:
+        """Плавное сворачивание пункта: t=0 — с подписью, t=1 — только значок.
+
+        Размер и прозрачность подписи меняются вместе с t — без рывков."""
+        self._t = max(0.0, min(1.0, t))
+        self.setFixedSize(round(96 - 40 * self._t), round(78 - 22 * self._t))
+        self.setToolTip(self.text() if self._t > 0.9 else "")
         self.update()
 
     def enterEvent(self, event):
@@ -797,11 +848,13 @@ class NavButton(QPushButton):
             pix = self._pix_on if hover else self._pix_off
             color = QColor(p["white"] if hover else p["muted"])
         painter.drawRoundedRect(rect, 14, 14)
-        if self._collapsed:
-            painter.drawPixmap(int((self.width() - pix.width()) / 2),
-                               int((self.height() - pix.height()) / 2), pix)
-        else:
-            painter.drawPixmap(int((self.width() - pix.width()) / 2), 13, pix)
+        t = self._t
+        icon_y = 13 * (1 - t) + (self.height() - pix.height()) / 2 * t
+        painter.drawPixmap(int((self.width() - pix.width()) / 2),
+                           int(icon_y), pix)
+        if t < 0.99 and self.text():
+            painter.save()
+            painter.setOpacity(1.0 - t)   # подпись плавно растворяется
             font = QFont(self.font())
             font.setBold(True)
             font.setPointSizeF(10.5)
@@ -809,6 +862,7 @@ class NavButton(QPushButton):
             painter.setPen(QPen(color))
             painter.drawText(QRect(0, 46, self.width(), 22),
                              int(Qt.AlignHCenter | Qt.AlignTop), self.text())
+            painter.restore()
 
         if -0.19 < self._shine < 1.19 and self.isEnabled():
             path = QPainterPath()

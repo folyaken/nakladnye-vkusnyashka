@@ -235,6 +235,7 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(window_icon())
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.settings = core.load_settings()
+        core.auto_backup()   # раз в сутки — молчаливая копия данных
 
         shadow = ShadowFrame()
         outer = QVBoxLayout(shadow)
@@ -253,7 +254,8 @@ class MainWindow(QMainWindow):
         self.history = pages.HistoryPage()
         self.products = pages.ProductsPage(on_changed=self.invoice.refresh_stats)
         self.buyers = pages.BuyersPage(self.settings)
-        self.settings_page = pages.SettingsPage(self.settings)
+        self.settings_page = pages.SettingsPage(self.settings,
+                                                on_restored=self._after_restore)
 
         self._pages = {
             "invoice": self.invoice,
@@ -344,33 +346,33 @@ class MainWindow(QMainWindow):
         anim.setEndValue(target)
         anim.valueChanged.connect(
             lambda w: (self.side_nav.setFixedWidth(int(w)),
-                       self._place_nav_toggle()))
+                       self._place_nav_toggle(),
+                       self._set_nav_buttons_t((118 - w) / 60.0)))
         if on_done is not None:
             anim.finished.connect(on_done)
         anim.finished.connect(self._place_nav_toggle)
         anim.start()
         self._nav_anim = anim   # держим ссылку, чтобы не удалился
 
+    def _set_nav_buttons_t(self, t: float) -> None:
+        """Пункты меню плавно сжимаются/разжимаются вместе с панелью."""
+        for button in self._nav_buttons.values():
+            button.set_collapse_t(t)
+
     def _set_nav_collapsed(self, collapsed: bool, save: bool = False,
                            animate: bool = True) -> None:
         """Боковое меню: 118px с подписями или 58px только значками."""
         self._nav_collapsed = collapsed
-        self.nav_toggle.set_state(collapsed)
+        self.nav_toggle.set_state(collapsed, animate=animate)
         target = 58 if collapsed else 118
 
-        def apply_buttons() -> None:
-            for button in self._nav_buttons.values():
-                button.set_collapsed(collapsed)
-
         if not animate:
-            apply_buttons()
+            self._set_nav_buttons_t(1.0 if collapsed else 0.0)
             self.side_nav.setFixedWidth(target)
             self._place_nav_toggle()
-        elif collapsed:
-            apply_buttons()                    # подписи исчезают, потом едет панель
-            self._animate_nav_width(target)
         else:
-            self._animate_nav_width(target, apply_buttons)  # панель едет, подписи в конце
+            # кадры анимации двигают и панель, и пункты, и шеврон — всё вместе
+            self._animate_nav_width(target)
         if save:
             self.settings["nav_collapsed"] = collapsed
             core.save_settings(self.settings)
@@ -424,6 +426,13 @@ class MainWindow(QMainWindow):
             core.save_settings(self.settings)
 
     # --- обновление справочников -------------------------------------------
+
+    def _after_restore(self) -> None:
+        """Восстановили копию — перечитываем все справочники."""
+        self.invoice.reload_catalog()
+        self.invoice._refresh_buyers()
+        self.products.reload()
+        self.buyers.reload()
 
     def _refresh_catalog(self) -> None:
         self.invoice.reload_catalog()

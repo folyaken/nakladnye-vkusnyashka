@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-VERSION = "2.6.1"
+VERSION = "2.6.2"
 
 # ---------------------------------------------------------------- палитры
 
@@ -328,6 +328,16 @@ QLabel#emptyTitle {{ font-size: 18px; font-weight: 700; }}
 QLabel#emptyHint {{ color: {p["muted"]}; font-size: 13px; }}
 QLabel#pageTitle {{ font-size: 20px; font-weight: 700; }}
 QLabel#statusOk {{ color: {p["green"]}; font-size: 11px; font-weight: 600; }}
+
+/* подсказки — лёгкие и полупрозрачные (просьба пользователя) */
+QToolTip {{
+  background-color: rgba(28, 14, 30, 225);
+  color: #F5EAF1;
+  border: 1px solid rgba(244, 43, 143, 110);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}}
 
 /* ============================== строки заказа ============================== */
 QWidget#orderRow {{
