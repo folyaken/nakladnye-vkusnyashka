@@ -43,6 +43,7 @@ ICONS_MAP = {
     "cross": "x",
     "arrow": "arrow-left",       # кнопка «Назад» — стрелка влево
     "collapse": "chevrons-left",  # свернуть/развернуть боковое меню
+    "chevron": "chevron-left",     # кнопка на краю меню (как в NEXUS)
     "chevron": "chevron-down",
     "search": "search",
     "printer": "printer",

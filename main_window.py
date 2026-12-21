@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QEvent, QRectF, Qt, Signal
+from PySide6.QtCore import (QEvent, QEasingCurve, QPropertyAnimation, QRectF,
+                            Qt, QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QIcon, QPainter, QPainterPath, QPen,
                            QPixmap, QTransform)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame,
-                               QHBoxLayout, QLabel, QMainWindow, QMenu,
-                               QPushButton, QStackedWidget, QVBoxLayout,
-                               QWidget)
+                               QGraphicsOpacityEffect, QHBoxLayout, QLabel,
+                               QMainWindow, QMenu, QPushButton,
+                               QStackedWidget, QVBoxLayout, QWidget)
 
 import core
 import pages
@@ -270,19 +271,9 @@ class MainWindow(QMainWindow):
         self.side_nav = QFrame()
         self.side_nav.setObjectName("sideNav")
         nav_layout = QVBoxLayout(self.side_nav)
-        nav_layout.setContentsMargins(11, 14, 11, 14)
+        nav_layout.setContentsMargins(0, 14, 0, 14)
         nav_layout.setSpacing(6)
-
-        self.nav_toggle = QPushButton()
-        self.nav_toggle.setObjectName("navToggle")
-        self.nav_toggle.setFixedSize(34, 28)
-        self.nav_toggle.setCursor(Qt.PointingHandCursor)
-        self.nav_toggle.setStyleSheet(
-            "QPushButton { border: none; background: transparent;"
-            " border-radius: 8px; }"
-            "QPushButton:hover { background: rgba(255, 255, 255, 22); }")
-        self.nav_toggle.clicked.connect(self._toggle_nav)
-        nav_layout.addWidget(self.nav_toggle, 0, Qt.AlignHCenter)
+        nav_layout.setAlignment(Qt.AlignHCenter)
 
         self._nav_buttons = {}
         self._nav_group = QButtonGroup(self)
@@ -298,7 +289,6 @@ class MainWindow(QMainWindow):
             self._nav_buttons[key] = button
             nav_layout.addWidget(button)
         nav_layout.addStretch(1)
-        self._set_nav_collapsed(bool(self.settings.get("nav_collapsed", False)))
 
         body = QWidget()
         body_layout = QHBoxLayout(body)
@@ -306,6 +296,12 @@ class MainWindow(QMainWindow):
         body_layout.setSpacing(0)
         body_layout.addWidget(self.side_nav)
         body_layout.addWidget(self.stack, 1)
+
+        # кнопка-шеврон живёт на КРАЮ меню (как в NEXUS)
+        self.nav_toggle = widgets.EdgeToggle(body)
+        self.nav_toggle.clicked.connect(self._toggle_nav)
+        self._set_nav_collapsed(bool(self.settings.get("nav_collapsed", False)),
+                                animate=False)
         layout.addWidget(body, 1)
         layout.addWidget(self.footer)
         self.setCentralWidget(shadow)
@@ -328,23 +324,61 @@ class MainWindow(QMainWindow):
     def _toggle_nav(self) -> None:
         self._set_nav_collapsed(not self._nav_collapsed, save=True)
 
-    def _set_nav_collapsed(self, collapsed: bool, save: bool = False) -> None:
+    def _place_nav_toggle(self) -> None:
+        """Шеврон всегда на правом краю меню (наполовину за его границей)."""
+        self.nav_toggle.move(self.side_nav.width() - self.nav_toggle.width() // 2,
+                             10)
+
+    def _animate_nav_width(self, target: int, on_done=None) -> None:
+        """Плавное сдвижение меню туда-сюда (200 мс)."""
+        start = self.side_nav.width()
+        if start == target:
+            if on_done is not None:
+                on_done()
+            self._place_nav_toggle()
+            return
+        anim = QVariantAnimation(self)
+        anim.setDuration(200)
+        anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.setStartValue(start)
+        anim.setEndValue(target)
+        anim.valueChanged.connect(
+            lambda w: (self.side_nav.setFixedWidth(int(w)),
+                       self._place_nav_toggle()))
+        if on_done is not None:
+            anim.finished.connect(on_done)
+        anim.finished.connect(self._place_nav_toggle)
+        anim.start()
+        self._nav_anim = anim   # держим ссылку, чтобы не удалился
+
+    def _set_nav_collapsed(self, collapsed: bool, save: bool = False,
+                           animate: bool = True) -> None:
         """Боковое меню: 118px с подписями или 58px только значками."""
         self._nav_collapsed = collapsed
-        self.side_nav.setFixedWidth(58 if collapsed else 118)
-        self.side_nav.layout().setContentsMargins(
-            *(1, 14, 1, 14) if collapsed else (11, 14, 11, 14))
-        for button in self._nav_buttons.values():
-            button.set_collapsed(collapsed)
-        pix = tinted_icon("collapse", widgets.ICON_MUTED, 16)
-        if collapsed:
-            pix = pix.transformed(QTransform().scale(-1, 1))
-        self.nav_toggle.setIcon(QIcon(pix))
-        self.nav_toggle.setToolTip("Развернуть меню" if collapsed
-                                   else "Свернуть меню")
+        self.nav_toggle.set_state(collapsed)
+        target = 58 if collapsed else 118
+
+        def apply_buttons() -> None:
+            for button in self._nav_buttons.values():
+                button.set_collapsed(collapsed)
+
+        if not animate:
+            apply_buttons()
+            self.side_nav.setFixedWidth(target)
+            self._place_nav_toggle()
+        elif collapsed:
+            apply_buttons()                    # подписи исчезают, потом едет панель
+            self._animate_nav_width(target)
+        else:
+            self._animate_nav_width(target, apply_buttons)  # панель едет, подписи в конце
         if save:
             self.settings["nav_collapsed"] = collapsed
             core.save_settings(self.settings)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "nav_toggle"):
+            self._place_nav_toggle()
 
     def show_page(self, key: str) -> None:
         page = self._pages.get(key, self.invoice)
@@ -356,8 +390,22 @@ class MainWindow(QMainWindow):
             self.products.reload()
         elif key == "buyers":
             self.buyers.reload()
-        self.stack.setCurrentWidget(page)
+        if self.stack.currentWidget() is not page:
+            self.stack.setCurrentWidget(page)
+            self._fade_in(page)
         self._sync_nav_glow(key)
+
+    def _fade_in(self, widget: QWidget) -> None:
+        """Мягкий переход: новая страница проявляется за 200 мс."""
+        effect = QGraphicsOpacityEffect(widget)
+        widget.setGraphicsEffect(effect)
+        anim = QPropertyAnimation(effect, b"opacity", widget)
+        anim.setDuration(200)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.finished.connect(lambda w=widget: w.setGraphicsEffect(None))
+        anim.start()
 
     def _sync_nav_glow(self, key: str) -> None:
         for nav_key, button in self._nav_buttons.items():

@@ -17,7 +17,7 @@ from PySide6.QtCore import (Property, QEasingCurve, QEvent,
                            QSize, Qt)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QImage,
                            QLinearGradient, QPainter, QPainterPath, QPen,
-                           QPixmap)
+                           QPixmap, QTransform)
 from PySide6.QtWidgets import (QComboBox, QCompleter, QFrame,
                                QGraphicsDropShadowEffect,
                                QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
@@ -27,15 +27,13 @@ import core
 import theme
 
 def _hover_bg(base: QColor) -> QColor:
-    """Цвет кнопки при наведении: база чуть светлее (никогда не темнее)."""
-    lifted = QColor(
-        int(base.red() + (255 - base.red()) * 0.14),
-        int(base.green() + (255 - base.green()) * 0.14),
-        int(base.blue() + (255 - base.blue()) * 0.14),
-    )
-    if lifted == base:          # белая база (светлая тема) — лёгкий розовый тон
+    """Цвет кнопки при наведении: СВОЙ цвет, но светлее (никогда не темнее).
+
+    Оттенок и насыщенность сохраняются — розовая кнопка светлеет в розовый,
+    тёмная — в тёмный, без серого налёта."""
+    if base.lightnessF() >= 0.97:   # белая база (светлая тема) — лёгкий розовый тон
         return QColor(250, 238, 245)
-    return lifted
+    return base.lighter(122)
 
 
 # фиксированные цвета иконок (не зависят от темы)
@@ -67,6 +65,26 @@ def tinted_icon(name: str, color: str, size: int) -> QPixmap:
     painter.fillRect(out.rect(), QColor(color))
     painter.end()
     out = out.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    _PIX_CACHE[key] = QPixmap.fromImage(out)
+    return _PIX_CACHE[key]
+
+
+def gradient_icon(name: str, top: str, bottom: str, size: int) -> QPixmap:
+    """Глиф, окрашенный вертикальным градиентом (активный пункт меню)."""
+    key = (name, top + ">" + bottom, size)
+    if key in _PIX_CACHE:
+        return _PIX_CACHE[key]
+    base = tinted_icon(name, "#FFFFFF", size)   # исходный белый глиф
+    out = QImage(base.size(), QImage.Format_ARGB32)
+    out.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(out)
+    painter.drawImage(0, 0, base.toImage())
+    painter.setCompositionMode(QPainter.CompositionMode_SourceIn)
+    grad = QLinearGradient(0, 0, 0, out.height())
+    grad.setColorAt(0.0, QColor(top))
+    grad.setColorAt(1.0, QColor(bottom))
+    painter.fillRect(out.rect(), grad)
+    painter.end()
     _PIX_CACHE[key] = QPixmap.fromImage(out)
     return _PIX_CACHE[key]
 
@@ -436,23 +454,32 @@ class ActionButton(QPushButton):
         if self._kind == "ghost":
             base = QColor(p["panel"])
             painter.setBrush(_hover_bg(base) if hover else base)
-            painter.setPen(QPen(QColor(p["border"]), 1))
+            painter.setPen(QPen(QColor(p["border"]).lighter(118) if hover
+                                else QColor(p["border"]), 1))
         elif self._kind == "primary":
             grad = QLinearGradient(0, 0, 0, self.height())
-            top = QColor(p["accent_hi"] if hover else "#FE64BC")
+            top = QColor("#FE64BC")
             bottom = QColor(p["accent"])
+            if hover:
+                top, bottom = top.lighter(116), bottom.lighter(116)
             if down:
                 top, bottom = bottom, top
             grad.setColorAt(0.0, top); grad.setColorAt(1.0, bottom)
             painter.setBrush(QBrush(grad)); painter.setPen(Qt.NoPen)
         elif self._kind == "pill":
             grad = QLinearGradient(0, 0, 0, self.height())
-            grad.setColorAt(0.0, QColor("#FE64BC" if hover else p["accent_hi"]))
-            grad.setColorAt(1.0, QColor(p["accent"]))
+            top = QColor(p["accent_hi"])
+            bottom = QColor(p["accent"])
+            if hover:
+                top, bottom = top.lighter(114), bottom.lighter(114)
+            grad.setColorAt(0.0, top); grad.setColorAt(1.0, bottom)
             painter.setBrush(QBrush(grad)); painter.setPen(Qt.NoPen)
         elif self._kind == "round":
             grad = QLinearGradient(0, 0, 0, self.height())
-            grad.setColorAt(0.0, QColor("#FE64BC")); grad.setColorAt(1.0, QColor(p["accent"]))
+            top = QColor("#FE64BC"); bottom = QColor(p["accent"])
+            if hover:
+                top, bottom = top.lighter(116), bottom.lighter(116)
+            grad.setColorAt(0.0, top); grad.setColorAt(1.0, bottom)
             painter.setBrush(QBrush(grad))
             painter.setPen(QPen(QColor(255, 255, 255, 60), 1))
             radius = rect.height() / 2
@@ -460,7 +487,7 @@ class ActionButton(QPushButton):
             painter.setBrush(QColor(p["red"] if hover else Qt.transparent))
             painter.setPen(Qt.NoPen)
         else:  # icon / maximize и пр.
-            painter.setBrush(QColor(255, 255, 255, 30) if hover else Qt.transparent)
+            painter.setBrush(QColor(255, 255, 255, 36) if hover else Qt.transparent)
             painter.setPen(Qt.NoPen)
         painter.drawRoundedRect(rect, radius, radius)
 
@@ -592,6 +619,39 @@ class FieldComboBox(QComboBox):
         if not icon.isNull():
             painter.drawPixmap(self.width() - 26, (self.height() - 14) // 2, icon)
 
+class EdgeToggle(QPushButton):
+    """Кнопка-шеврон на краю бокового меню: свернуть/развернуть (как в NEXUS)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(26, 26)
+        self.setCursor(Qt.PointingHandCursor)
+        self._collapsed = False
+        self._pix_left = tinted_icon("chevron", "#D8C4D2", 12)   # «‹» свернуть
+        self._pix_right = self._pix_left.transformed(
+            QTransform().scale(-1, 1))                             # «›» развернуть
+        self.setToolTip("Свернуть меню")
+
+    def set_state(self, collapsed: bool) -> None:
+        self._collapsed = collapsed
+        self.setToolTip("Развернуть меню" if collapsed else "Свернуть меню")
+        self.update()
+
+    def paintEvent(self, event):
+        p = theme.current()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        hover = self.underMouse()
+        painter.setBrush(_hover_bg(QColor(p["card"])) if hover
+                         else QColor(p["card"]))
+        painter.setPen(QPen(QColor(p["border"]), 1))
+        painter.drawRoundedRect(rect, 8, 8)
+        pix = self._pix_right if self._collapsed else self._pix_left
+        painter.drawPixmap(int((self.width() - pix.width()) / 2),
+                           int((self.height() - pix.height()) / 2), pix)
+
+
 class NavButton(QPushButton):
     """Пункт бокового меню: иконка сверху, подпись снизу.
 
@@ -605,8 +665,10 @@ class NavButton(QPushButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedSize(96, 78)
         self._collapsed = False
+        # серая иконка — обычное состояние; цветная — у активного пункта
         self._pix_on = tinted_icon(icon, ICON_WHITE, 22)
-        self._pix_off = tinted_icon(icon, ICON_MUTED, 22)
+        self._pix_off = tinted_icon(icon, "#8E8E97", 22)
+        self._pix_grad = gradient_icon(icon, "#FE64BC", ICON_ACCENT, 22)
         self._scale = 1.0
         self._shine = -0.2
         self._glow = 0.0
@@ -724,12 +786,10 @@ class NavButton(QPushButton):
             painter.translate(-cx, -cy)
 
         if self.isChecked():
-            grad = QLinearGradient(0, 0, 0, self.height())
-            grad.setColorAt(0.0, QColor("#FE64BC"))
-            grad.setColorAt(1.0, QColor(p["accent"]))
-            painter.setBrush(QBrush(grad))
-            painter.setPen(QPen(QColor(255, 255, 255, 70), 1))
-            pix, color = self._pix_on, QColor("#FFFFFF")
+            # активный пункт: тёмная карточка + цветная (розовая) иконка
+            painter.setBrush(_hover_bg(QColor(p["card"])))
+            painter.setPen(QPen(QColor(p["accent"]).lighter(125), 1))
+            pix, color = self._pix_grad, QColor(p["accent_hi"])
         else:
             painter.setBrush(_hover_bg(QColor(p["panel"])) if hover
                              else Qt.transparent)
