@@ -188,7 +188,7 @@ class ChipIcon(QLabel):
 
 
 class StatCard(QFrame):
-    """Карточка-статистика: иконка + подпись + значение + дельта."""
+    """Карточка-статистика: иконка + подпись + значение (чистые цифры)."""
 
     def __init__(self, icon: str, label: str, icon_color: str = ICON_ACCENT,
                  parent=None):
@@ -211,9 +211,6 @@ class StatCard(QFrame):
         row = QHBoxLayout()
         row.setSpacing(10)
         row.addWidget(self.value)
-        self.delta = QLabel("")
-        self.delta.setObjectName("statDeltaGood")
-        row.addWidget(self.delta)
         row.addStretch(1)
         text_col.addWidget(self.label)
         text_col.addLayout(row)
@@ -221,13 +218,33 @@ class StatCard(QFrame):
 
     def set_value(self, text: str) -> None:
         self.value.setText(text)
+        self._fit_value()
 
     def set_delta(self, text: str, good: bool = True) -> None:
-        self.delta.setText(text)
-        self.delta.setObjectName("statDeltaGood" if good else "statDeltaBad")
-        style = self.delta.style()
-        style.unpolish(self.delta)
-        style.polish(self.delta)
+        """Дельты со стрелочками и % убраны — картошки показывают чистые цифры."""
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_value()
+
+    def _fit_value(self) -> None:
+        """Если число не влезает в рамку — плавно уменьшаем шрифт."""
+        text = self.value.text()
+        available = self.value.width()
+        if available <= 0:
+            return  # ещё не разложено — подгонит resizeEvent
+        base = 17.0 if self.objectName() == "totalsCard" else 21.0
+        size = base
+        while size > 11.0:
+            font = QFont(self.value.font())
+            font.setPixelSize(int(round(size)))
+            if QFontMetrics(font).horizontalAdvance(text) <= available - 2:
+                break
+            size -= 0.5
+        if size >= base - 0.01:
+            self.value.setStyleSheet("")      # штатный размер из темы
+        else:
+            self.value.setStyleSheet(f"font-size: {size:.1f}px;")
 
 
 # ----------------------------------------------------------------- кнопки
