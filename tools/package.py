@@ -18,8 +18,10 @@ STAGE = ROOT / "пакет"
 OUT_ZIP = ROOT / "Nakladnye.zip"
 
 EXE_NAMES = ("Накладные.exe", "Накладные")   # windows / linux (для проверки)
-REQUIRED = ("products.xlsx", "buyers.xlsx", "ПАМЯТКА.txt",
-            "ИНСТРУКЦИЯ.html", "logo.png")
+# ВАЖНО: products.xlsx и buyers.xlsx в архив НЕ кладём — иначе распаковка
+# новой версии затрёт справочники пользователя. Программа сама создаёт
+# шаблоны при первом запуске, если файлов нет.
+REQUIRED = ("ПАМЯТКА.txt", "ИНСТРУКЦИЯ.html", "logo.png")
 
 
 def build() -> int:

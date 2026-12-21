@@ -218,7 +218,9 @@ class OrderRow(QWidget):
         self.product.addItems([p.name for p in products])
         self.product.setCurrentIndex(-1)   # пустое поле, без «Фантазия груша»
         self.product.setPlaceholderText("Начните вводить название товара…")
-        layout.addWidget(self.product, 1)
+        self.product.setMaximumWidth(420)  # панель ввода уже, цифры — колонками
+        layout.addWidget(self.product)
+        layout.addStretch(1)
 
         self.qty = QLineEdit("1")
         self.qty.setAlignment(Qt.AlignCenter)
@@ -340,7 +342,7 @@ class InvoicePage(QWidget):
 
     navigate = Signal(str)
 
-    COLS = ((28, "№"), (32, ""), (0, "Товар"), (110, "Количество"),
+    COLS = ((28, "№"), (32, ""), (0, "Товар"), (150, "Количество"),
             (110, "Вес 1 шт"), (110, "Цена"), (140, "Сумма"), (84, "Действия"))
 
     def __init__(self, settings: dict, parent=None):
@@ -471,7 +473,9 @@ class InvoicePage(QWidget):
                 label.setFixedWidth(width)
             else:
                 label.setMinimumWidth(120)
-            if text != "Товар":
+            if text in ("Вес 1 шт", "Цена", "Сумма"):
+                label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            elif text != "Товар":
                 label.setAlignment(Qt.AlignCenter)
             columns.addWidget(label, 1 if width == 0 else 0)
         layout.addLayout(columns)

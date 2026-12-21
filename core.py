@@ -566,29 +566,52 @@ def build_invoice_html(number: int, date: datetime, buyer: str,
 
     rows_html = []
     for index, line in enumerate(lines, start=1):
-        weight_cell = ""
         if has_weight:
-            weight_cell = (f'<td class="weight">{format_weight(line.get("weight"), suffix=True)}</td>')
-        rows_html.append(
-            "<tr>"
-            f'<td class="num">{index}</td>'
-            f'<td class="name">{escape(line["name"])}</td>'
-            f'<td class="qty">{format_qty(line["qty"])}</td>'
-            f"{weight_cell}"
-            f'<td class="price">{format_money(line["price"], nbsp=True)}</td>'
-            f'<td class="sum">{format_money(line["sum"], nbsp=True)}</td>'
-            "</tr>"
-        )
+            kg = line.get("weight") or 0
+            price_kg = (format_money(round(line["sum"] / kg, 2), nbsp=True)
+                        if kg > 0 else "—")
+            rows_html.append(
+                "<tr>"
+                f'<td class="num">{index}</td>'
+                f'<td class="name">{escape(line["name"])}</td>'
+                f'<td class="weight">{format_weight(line.get("weight"), suffix=True)}</td>'
+                f'<td class="qty">{format_qty(line["qty"])}</td>'
+                f'<td class="price">{price_kg}</td>'
+                f'<td class="sum">{format_money(line["sum"], nbsp=True)}</td>'
+                "</tr>"
+            )
+        else:
+            rows_html.append(
+                "<tr>"
+                f'<td class="num">{index}</td>'
+                f'<td class="name">{escape(line["name"])}</td>'
+                f'<td class="qty">{format_qty(line["qty"])}</td>'
+                f'<td class="price">{format_money(line["price"], nbsp=True)}</td>'
+                f'<td class="sum">{format_money(line["sum"], nbsp=True)}</td>'
+                "</tr>"
+            )
     rows = "\n        ".join(rows_html)
 
-    weight_header = "<th>Вес, кг</th>" if has_weight else ""
+    if has_weight:
+        head_cells = ("          <th>№</th>\n"
+                      "          <th>Товар</th>\n"
+                      "          <th>Кол-во кг</th>\n"
+                      "          <th>Кол-во коробок</th>\n"
+                      "          <th>Цена за 1 кг</th>\n"
+                      "          <th>Сумма, руб.</th>")
+    else:
+        head_cells = ("          <th>№</th>\n"
+                      "          <th>Товар</th>\n"
+                      "          <th>Кол-во коробок</th>\n"
+                      "          <th>Цена за коробку, руб.</th>\n"
+                      "          <th>Сумма, руб.</th>")
     weight_total = ""
     if has_weight:
         weight_total = (
             "\n        <tr class=\"total\">"
-            "\n          <td colspan=\"3\" class=\"label\">Общий вес:</td>"
+            "\n          <td colspan=\"2\" class=\"label\">Общий вес:</td>"
             f"\n          <td class=\"value\">{format_weight(total_weight, suffix=True)}</td>"
-            "\n          <td colspan=\"2\"></td>"
+            "\n          <td colspan=\"3\"></td>"
             "\n        </tr>"
         )
     total_cols = 5 if has_weight else 4
@@ -630,12 +653,7 @@ def build_invoice_html(number: int, date: datetime, buyer: str,
     <table class="goods">
       <thead>
         <tr>
-          <th>№</th>
-          <th>Товар</th>
-          <th>Кол-во</th>
-          {weight_header}
-          <th>Цена, руб.</th>
-          <th>Сумма, руб.</th>
+{head_cells}
         </tr>
       </thead>
       <tbody>

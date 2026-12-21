@@ -146,7 +146,10 @@ total = round(sum(l["sum"] for l in lines), 2)
 total_weight = round(sum(l["weight"] for l in lines if l["weight"]), 3)
 html = app.build_invoice_html(7, datetime(2026, 12, 19), 'Магазин "Ромашка"',
                               lines, total, total_weight)
-check("колонка «Вес» есть", "<th>Вес, кг</th>" in html, True)
+check("колонка «Кол-во кг» есть", "<th>Кол-во кг</th>" in html, True)
+check("колонка «Кол-во коробок» есть", "<th>Кол-во коробок</th>" in html, True)
+check("колонка «Цена за 1 кг» есть", "<th>Цена за 1 кг</th>" in html, True)
+check("цена за кг посчитана", "75,00" in html.replace("\xa0", " "), True)
 check("вес строки", "120 кг" in html.replace("\xa0", " "), True)
 check("вес без данных -> прочерк", "—" in html, True)
 check("общий вес", "127,2 кг" in html.replace("\xa0", " "), True)
@@ -156,7 +159,8 @@ check("экранирование", "&lt;тест&gt;" in html, True)
 
 no_weight = app.build_invoice_html(8, datetime(2026, 12, 19), "ИП Иванов",
                                    [lines[2]], 1700.0)
-check("без веса колонки нет", "<th>Вес, кг</th>" in no_weight, False)
+check("без веса колонки нет", "<th>Кол-во кг</th>" in no_weight, False)
+check("без веса цена за коробку", "<th>Цена за коробку, руб.</th>" in no_weight, True)
 check("итого 4 колонки", 'colspan="4"' in no_weight, True)
 
 auto = app.build_invoice_html(9, datetime(2026, 12, 19), "ИП Иванов",
@@ -200,7 +204,7 @@ check("битый файл пропущен", all(r.get("number") for r in histo
 path1 = app.record_html_path(history[1])
 check("восстановление HTML", os.path.exists(path1), True)
 restored = open(path1, encoding="utf-8").read()
-check("восстановленная без веса", "<th>Вес, кг</th>" in restored, False)
+check("восстановленная без веса", "<th>Кол-во кг</th>" in restored, False)
 
 copy = app.record_print_copy(history[0])
 check("копия для печати создана", bool(copy) and os.path.exists(copy), True)
