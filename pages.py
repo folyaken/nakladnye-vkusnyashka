@@ -1006,7 +1006,31 @@ class HistoryPage(QWidget):
         label.setStyleSheet("font-weight: 600;")
         box.addWidget(label)
         box.addStretch(1)
+        summary = ghost_button("Итог дня", "printer")
+        summary.clicked.connect(lambda _c=False, rec=record: self._day_summary(rec))
+        box.addWidget(summary)
         return block
+
+    def _day_summary(self, record: dict) -> None:
+        """Печатный итог за день: коробки по товарам, по порядку прайса."""
+        import tempfile
+        date = core._record_date(record)
+        rows = core.day_totals(date.strftime("%Y-%m-%d"))
+        if not rows:
+            show_message(self, "За этот день пусто",
+                         "В этот день накладных с товарами нет.", kind="info")
+            return
+        html = core.build_day_summary_html(date, rows)
+        try:
+            handle, path = tempfile.mkstemp(prefix="Итог_", suffix=".html")
+            with os.fdopen(handle, "w", encoding="utf-8") as file:
+                file.write(html)
+        except OSError as error:
+            show_message(self, "Не удалось сохранить итог", str(error), kind="error")
+            return
+        if not core.open_in_browser(path):
+            show_message(self, "Не удалось открыть итог",
+                         f"Файл сохранён: {path}", kind="error")
 
     def _record_row(self, record: dict) -> QWidget:
         date = core._record_date(record)

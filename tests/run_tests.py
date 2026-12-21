@@ -11,7 +11,8 @@ if hasattr(sys.stdout, "reconfigure"):
 HERE = Path(__file__).resolve().parent
 TESTS = ("test_no_shadowing.py", "test_logic.py", "test_app_flow.py",
          "test_totals.py", "test_animations.py", "test_pricelist.py",
-         "test_edit.py", "test_print.py", "test_backup.py")
+         "test_edit.py", "test_print.py", "test_backup.py",
+         "test_day_summary.py")
 
 failed = 0
 for name in TESTS:

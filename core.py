@@ -1027,6 +1027,68 @@ def open_in_browser(file_path: str) -> bool:
         return False
 
 
+def build_day_summary_html(date: datetime, rows: List[Tuple[str, float]]) -> str:
+    """HTML «Итог за день»: сколько коробок каждого товара уехало за день.
+
+    rows = [('Название', коробки), ...] — строго по порядку прайса.
+    """
+    date_short = date.strftime("%d.%m.%Y")
+    date_long = f"«{date.day:02d}» {MONTHS_RU[date.month - 1]} {date.year} г."
+    rows_html = []
+    total_boxes = 0.0
+    for index, (name, qty) in enumerate(rows, start=1):
+        total_boxes += qty
+        rows_html.append(
+            "<tr>"
+            f'<td class="num">{index}</td>'
+            f'<td class="name">{escape(name)}</td>'
+            f'<td class="qty">{format_qty(qty)}</td>'
+            "</tr>")
+    body = "\n        ".join(rows_html)
+    if not body:
+        body = '<tr><td class="name" colspan="3">За этот день накладных нет.</td></tr>'
+    total_cell = format_qty(total_boxes) if rows else "—"
+    return f"""<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Итог за день {date_short}</title>
+<style>{INVOICE_CSS}</style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <button onclick="window.print()">Распечатать итог</button>
+    <span class="hint">Печать: А4, поля «По умолчанию».</span>
+  </div>
+
+  <div class="half">
+    <div class="content">
+    <h1>Итог за день</h1>
+    <div class="subtitle\">{date_long}</div>
+
+    <table class="goods">
+      <thead>
+        <tr>
+          <th>№</th>
+          <th>Товар</th>
+          <th>Кол-во коробок</th>
+        </tr>
+      </thead>
+      <tbody>
+        {body}
+      </tbody>
+      <tfoot>
+        <tr class="total">
+          <td colspan="2" class="label">Итого коробок:</td>
+          <td class="value">{total_cell}</td>
+        </tr>
+      </tfoot>
+    </table>
+    </div>
+  </div>
+</body>
+</html>{FIT_SCRIPT}"""
+
 
 # ИСТОРИЯ НАКЛАДНЫХ (файлы лежат в папке «Накладные»)
 # --------------------------------------------------------------------------
@@ -1065,6 +1127,35 @@ def load_history() -> List[dict]:
     records.sort(key=lambda r: (str(r.get("created", "")), int(r.get("number", 0) or 0)),
                  reverse=True)
     return records
+
+
+def day_totals(day_key: str) -> List[Tuple[str, float]]:
+    """Коробки по каждому товару за день (day_key = 'ГГГГ-ММ-ДД').
+
+    Строго по порядку прайса; товары не из прайса — в конце по алфавиту."""
+    catalog = load_products(external_path(PRODUCTS_FILE))
+    rank = {p.name.strip().lower(): i for i, p in enumerate(catalog)}
+    totals: dict = {}
+    for record in load_history():
+        if str(record.get("created", ""))[:10] != day_key:
+            continue
+        for line in record.get("lines") or []:
+            name = str(line.get("name", "")).strip()
+            if not name:
+                continue
+            try:
+                qty = float(line.get("qty") or 0)
+            except (TypeError, ValueError):
+                continue
+            if qty <= 0:
+                continue
+            key = name.lower()
+            known = totals.get(key)
+            totals[key] = (name, (known[1] if known else 0.0) + qty)
+    rows = list(totals.values())
+    rows.sort(key=lambda item: (rank.get(item[0].strip().lower(), 10 ** 9),
+                                item[0].lower()))
+    return rows
 
 
 def record_html_path(record: dict) -> str:
